@@ -62,7 +62,10 @@ public final class TekSheet {
         ScrollView scroll=new ScrollView(activity);
         scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout list=new LinearLayout(activity);list.setOrientation(1);scroll.addView(list);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        int estimated=0;
+        for(Action entry:actions)estimated+=entry.heading?dp(39):dp(entry.subtitle.isEmpty()?58:69);
+        int available=(int)(activity.getResources().getDisplayMetrics().heightPixels*.62f);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(estimated,available)));
         for(Action a:actions){
             if(a.heading){
                 TextView section=new TextView(activity);section.setText(a.title.toUpperCase());

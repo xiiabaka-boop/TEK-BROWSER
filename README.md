@@ -1,11 +1,19 @@
 # TEK BROWSER — GATTEK
 
-## 0.5.0-alpha (versão experimental)
+## 0.6.0-alpha (versão experimental)
 
 Navegador Android gratuito, sem anúncios próprios, criado pela **GATTEK**.
 O código-fonte deste aplicativo é mantido em um repositório privado. Componentes de terceiros, incluindo o Android System WebView, conservam suas respectivas licenças.
 
-### Novidades da 0.5.0-alpha
+### Novidades da 0.6.0-alpha
+- **Abas**: grade compacta redesenhada; ao fechar uma aba na tela de abas, a grade é atualizada dentro da mesma janela sem piscar para a página inicial.
+- **Modo privado**: visual renovado com campo de URL arredondado, ícones vetoriais e tema selecionado. A sessão segue em processo/perfil WebView isolado.
+- **Voz**: microfone na pesquisa da página inicial, na barra do navegador e no modo privado, usando um serviço de reconhecimento de fala disponível no Android. A fala reconhecida preenche o campo para confirmação. A voz pode ser processada pelo serviço instalado no dispositivo.
+- **Tradução de páginas**: escolha de idioma de destino (8 opções) e abertura da página através do Google Translate. É uma tradução por serviço externo, não nativa; alguns sites impedem a tradução. O endereço da página é enviado ao serviço.
+- **Idioma do aplicativo**: seletor persistente com Português, Inglês, Espanhol, Francês, Alemão, Italiano, Japonês e Chinês simplificado. Traduzidos o menu principal, gerenciador de abas e área inicial; telas secundárias ainda podem ter textos em português.
+- **Chrome Web Store**: detecção de páginas de extensões, exibição do ID e indicação explícita da incompatibilidade com o WebView atual. Não instala nem executa extensões como o Kiwi Browser.
+
+### Recursos preservados da 0.5.0-alpha
 - **Aparência e temas**: seis paletas escuras (Black, Purple, Blue, Red, Green, Gold), com seletor visual e prévia; a escolha fica salva no dispositivo.
 - **Menu com ícones vetoriais**: desenhados em Canvas para manter a aparência consistente em diferentes fontes e aparelhos.
 - **Acesso rápido personalizável**: adicionar, editar, remover e reordenar atalhos na página inicial por toque prolongado, com ícones favicon dos próprios sites; armazenados localmente.

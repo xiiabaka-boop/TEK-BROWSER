@@ -1,28 +1,33 @@
 # TEK BROWSER — GATTEK
 
-Protótipo Android do **TEK BROWSER**. Build atual: **0.3.0-alpha**.
+## Versão 0.4.0-alpha (experimental)
 
-## Funcionalidades nesta versão
-- Navegação pelo Android System WebView, com temas TEK Black e TEK Purple.
-- Favoritos organizados por pastas, edição, exclusão e busca, salvos em SQLite.
-- Histórico local com busca, exclusão individual e limpeza.
-- Abas gerenciáveis (máximo 8) com seleção, fechamento, reordenação e restauração básica de URLs.
-- TEK Private em **processo separado com perfil WebView distinto**; não salva histórico no SQLite normal. Usa cache LOAD_NO_CACHE e limpa cookies/dados de sites no início e encerramento habitual. **Ainda é experimental**: saída abrupta/crash pode comprometer limpeza final. Download privado desativado nesta versão.
-- TEK Download Engine experimental: 1/4/8/16/32 conexões configuráveis; consulta HEAD para detectar Content-Length e Accept-Ranges; download paralelo por HTTP Range quando suportado, fallback para uma conexão; gravação temporária no espaço do app, publicação em Downloads/TEK BROWSER pelo MediaStore; painel de progresso, pausa, retomada e cancelamento.
-- Proteção experimental integrada para alguns hosts de rastreamento, opcional. **Não há suporte à instalação de extensões Chrome/Firefox.**
+O TEK BROWSER é um aplicativo Android com motor de renderização **Android System WebView**.
 
-## Limitações importantes
-- A navegação usa o **Android System WebView**, não uma distribuição Chromium independente.
-- **Modo privado não é anonimato online**: sites, rede e provedor ainda podem observar conexões.
-- As abas restauram URLs (não o estado exato dos formulários).
-- Downloads autenticados que dependam de cookies podem precisar ser reiniciados após encerramento do processo. Pausa e retomada dependem do suporte a Range e do recurso não ter mudado.
-- O motor multiconexão, gerenciamento de memória e processo privado **precisam de testes no Galaxy M12**. Evite dados sensíveis neste build alpha.
-- O downloader usa uma fila de arquivos, com um download por vez e até 32 conexões dentro de cada arquivo.
+### Interface e navegação
+- Tela de abas **em grade de duas colunas e tela cheia**, com cartões conectados aos WebViews reais, captura de prévias quando disponível, alternância, fechamento, criação e encerramento de todas as abas.
+- **TEK Menu** desenhado em uma folha inferior com temas TEK Black (AMOLED/prata) e TEK Purple (preto/roxo).
+- Barra inferior escondida enquanto o teclado está aberto no Android 11+.
+- Favoritos e histórico SQLite da versão 0.3 permanecem integrados.
+- Modo privado em processo separado permanece experimental.
 
-## APK
-Abra [Actions](../../actions), selecione **Build TEK BROWSER APK** e baixe o artefato da execução mais recente com sucesso. Extraia o APK do ZIP. Este APK usa assinatura de debug.
+### Downloads
+- **Tela de downloads independente**, com lista de arquivos semelhante à organização do Chrome: agrupamento por dia, pesquisa, filtros, progresso, velocidade estimada, menu de ações, abertura dos arquivos concluídos e remoção de registros.
+- Motor TEK HTTPS em primeiro plano com escolha de 1, 4, 8, 16 ou 32 conexões por HTTP Range quando o servidor suportar.
+- Corrigido cancelamento de arquivo temporário enquanto o download estava escrevendo.
+- Sugestão para Galaxy M12: começar com 4 ou 8 conexões. 32 pode criar carga alta e falhar dependendo do servidor.
+- Limitações: downloads de alguns servidores protegidos, links temporários, autenticações especiais e retomadas após troca de recurso ainda podem falhar. A velocidade é estimada pela diferença entre leituras periódicas.
 
-## Compilação
-Android SDK API 35, Java 17, Gradle 8.9: `gradle assembleDebug`.
+### TEK Shields e Extensions
+- **TEK Shields básico**, com listas locais de domínios de anúncios/rastreadores, opção de ativar/desativar cada categoria, exceções por site e contador de recursos bloqueados na página.
+- Esse bloqueador **não é equivalente ao Brave Shields**: não executa regras EasyList/filtragem cosmética e pode deixar anúncios ou causar problemas em sites.
+- **TEK Extensions Inspector**: reconhece e lê manifestos em arquivos CRX, XPI, ZIP ou manifest.json via seletor de arquivos Android. Mostra nome, versão, permissões e sites declarados.
+- O inspetor **não instala nem executa** extensões: o Android WebView não possui as APIs de extensão do Chromium desktop.
 
-GATTEK • TEK BROWSER
+### Instalação
+APK de debug via [Actions](../../actions) — workflow "Build TEK BROWSER APK", artefato 0.4.0-alpha. Aplicativo não homologado para navegação sensível. A assinatura de debug pode exigir desinstalar a versão antiga se for diferente, o que apagará seus dados locais.
+
+### Compilação
+Android SDK 35, JDK 17, Gradle 8.9: `gradle assembleDebug`.
+
+**GATTEK • TEK BROWSER**

@@ -52,6 +52,31 @@ footer span{height:1px;width:30px;background:linear-gradient(90deg,transparent,#
 footer span:last-child{transform:rotate(180deg)}
 @media(max-height:660px){main{padding-top:19px}.top{margin-bottom:18px}.brand{margin-bottom:20px}.emblem{height:69px;font-size:70px}.titlebar{margin-top:21px}.grid{gap:13px 4px}footer{margin-top:36px}}
 @media(max-width:350px){main{padding-left:16px;padding-right:16px}.shortcut .tile{width:52px;height:52px}.grid{gap:18px 1px}h1{font-size:21px}}
+
+body{--accent-override:var(--accent)}
+body.blue{--bg:#07111f;--surface:#17283e;--line:#29465e;--accent:#60a5fa;--soft:#95c8ff}
+body.red{--bg:#18090e;--surface:#30191f;--line:#54303b;--accent:#ff6674;--soft:#ff9ca5}
+body.green{--bg:#071710;--surface:#183328;--line:#285941;--accent:#4adea0;--soft:#9beec5}
+body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:#f9dca0}
+.suggest{position:relative;z-index:5;margin-top:5px;display:none;background:var(--surface);border:1px solid var(--line);border-radius:17px;overflow:hidden;box-shadow:0 16px 28px #0009}
+.suggest.show{display:block}
+.suggestion{display:flex;align-items:center;padding:14px 17px;gap:12px;color:var(--fg);font-size:13px;border-bottom:1px solid var(--line)}
+.suggestion:last-child{border-bottom:0}
+.suggestion svg{width:18px;height:18px;stroke:var(--accent);fill:none;stroke-width:2;flex:none}
+.shortcut .tile{position:relative}
+.shortcut .tile img{width:29px;height:29px;object-fit:contain;border-radius:6px}
+.shortcut .tile .initial{font-size:22px;font-weight:800;color:var(--accent)}
+.shortcut small{display:block;max-width:75px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shortcut.add .tile{border-style:dashed;border-color:var(--accent);font-size:30px;color:var(--accent)}
+.modalBackdrop{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:30;padding:22px}
+.modalBackdrop.open{display:flex}
+.modal{width:min(100%,400px);border-radius:23px;background:var(--surface);border:1px solid var(--line);padding:23px;box-shadow:0 25px 65px #000b}
+.modal h2{margin:0 0 15px;font-size:19px}
+.modal input{display:block;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;color:white;outline:none;margin:12px 0;font-size:14px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:17px}
+.actions button{flex:1;border:1px solid var(--line);border-radius:11px;background:var(--bg);padding:12px 8px;color:var(--fg);font-weight:700}
+.actions button.primary{background:var(--accent);border-color:var(--accent);color:#101015}
+.hint-edit{font-size:11px;color:var(--muted);margin:8px 1px 0}
 </style>
 </head>
 <body>
@@ -63,28 +88,114 @@ footer span:last-child{transform:rotate(180deg)}
   <form id="searchForm" class="search">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
     <input id="query" aria-label="Pesquisar ou digitar endereço" autocomplete="off" placeholder="Pesquisar ou digitar endereço" enterkeyhint="go">
-  </form>
+  </form><div id="suggest" class="suggest" role="listbox"></div>
   <div class="titlebar"><strong>ACESSO RÁPIDO</strong><a href="tek://bookmarks" class="hint" style="color:var(--accent);text-decoration:none">★ Favoritos</a></div>
-  <nav class="grid" aria-label="Atalhos">
-    <a class="shortcut" href="https://www.youtube.com"><div class="tile"><div class="yt"><svg viewBox="0 0 20 20"><path fill="#fff" d="m6 3 11 7-11 7z"/></svg></div></div>YouTube</a>
-    <a class="shortcut" href="https://www.google.com"><div class="tile"><span class="google">G</span></div>Google</a>
-    <a class="shortcut" href="https://github.com"><div class="tile"><span class="github">GH</span></div>GitHub</a>
-    <a class="shortcut" href="https://www.wikipedia.org"><div class="tile"><span style="font:30px Georgia,serif;color:#f3f3f5">W</span></div>Wikipedia</a>
-    <a class="shortcut" href="https://www.instagram.com"><div class="tile"><span class="instagram"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="white" stroke="none"/></svg></span></div>Instagram</a>
-    <a class="shortcut" href="https://www.facebook.com"><div class="tile"><span class="facebook">f</span></div>Facebook</a>
-    <a class="shortcut" href="https://web.whatsapp.com"><div class="tile"><span class="whatsapp">☎</span></div>WhatsApp</a>
-    <a class="shortcut" href="https://www.tiktok.com"><div class="tile"><span class="tiktok">♪</span></div>TikTok</a>
-  </nav>
+  <nav class="grid" id="shortcuts" aria-label="Atalhos editáveis"></nav>
+  <div class="hint-edit">Toque e segure um atalho para editar, remover ou mudar sua posição.</div>
   <footer><span></span>PRIVACIDADE • LIBERDADE • GATTEK<span></span></footer>
 </main>
+<div class="modalBackdrop" id="editor" aria-hidden="true">
+ <div class="modal" role="dialog" aria-label="Editar atalho">
+  <h2 id="modalTitle">Adicionar atalho</h2>
+  <input id="shortcutName" placeholder="Nome do site" maxlength="25">
+  <input id="shortcutUrl" placeholder="https://exemplo.com" type="url">
+  <div class="actions" id="moveActions" style="display:none">
+    <button id="moveLeft" type="button">← Mover</button>
+    <button id="moveRight" type="button">Mover →</button>
+    <button id="remove" type="button">Excluir</button>
+  </div>
+  <div class="actions"><button id="cancel" type="button">Cancelar</button><button id="save" class="primary" type="button">Salvar</button></div>
+ </div>
+</div>
 <script>
-if(new URLSearchParams(location.search).get('theme')==='purple') document.body.classList.add('purple');
-document.getElementById('searchForm').addEventListener('submit',function(e) {
-  e.preventDefault(); var text=document.getElementById('query').value.trim();
-  if(!text)return;
-  var url=/^https?:\/\//i.test(text)?text:/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(text)?'https://'+text:'https://www.google.com/search?q='+encodeURIComponent(text);
-  location.href=url;
-});
+(function(){
+ 'use strict';
+ const params=new URLSearchParams(location.search);
+ const theme=params.get('theme')||'black';
+ if(['purple','blue','red','green','gold'].includes(theme))document.body.classList.add(theme);
+ const defaults=[
+  {name:'YouTube',url:'https://www.youtube.com'},{name:'Google',url:'https://www.google.com'},
+  {name:'GitHub',url:'https://github.com'},{name:'Wikipedia',url:'https://www.wikipedia.org'},
+  {name:'Instagram',url:'https://www.instagram.com'},{name:'Facebook',url:'https://www.facebook.com'},
+  {name:'WhatsApp',url:'https://web.whatsapp.com'},{name:'TikTok',url:'https://www.tiktok.com'}
+ ];
+ function read(){try{let x=JSON.parse(localStorage.getItem('tek_shortcuts_v1'));if(Array.isArray(x))return x.filter(v=>v&&v.name&&/^https?:\/\//i.test(v.url)).slice(0,20);}catch(e){}return defaults.map(x=>({...x}));}
+ let shortcuts=read(),editIndex=-1,ignoreClick=false;
+ function persist(){try{localStorage.setItem('tek_shortcuts_v1',JSON.stringify(shortcuts));}catch(e){}}
+ function normalize(url){url=(url||'').trim();if(!/^https?:\/\//i.test(url))url='https://'+url;try{let u=new URL(url);return /^https?:$/.test(u.protocol)&&u.hostname.includes('.')?u.href:null;}catch(e){return null;}}
+ function iconFor(url){try{let u=new URL(url);return u.origin+'/favicon.ico';}catch(e){return '';}}
+ function render(){
+   const grid=document.getElementById('shortcuts');grid.textContent='';
+   shortcuts.forEach((s,i)=>{
+      let a=document.createElement('a');a.className='shortcut';a.href=s.url;
+      let tile=document.createElement('div');tile.className='tile';
+      let img=document.createElement('img');img.alt='';img.loading='lazy';img.src=iconFor(s.url);
+      img.onerror=()=>{img.remove();let letter=document.createElement('span');letter.className='initial';letter.textContent=(s.name||'?').slice(0,2).toUpperCase();tile.append(letter);};
+      tile.append(img);let name=document.createElement('small');name.textContent=s.name;a.append(tile,name);
+      let timeout,held=false;
+      a.addEventListener('touchstart',()=>{held=false;timeout=setTimeout(()=>{held=true;ignoreClick=true;edit(i);},550);},{passive:true});
+      ['touchend','touchmove','touchcancel'].forEach(e=>a.addEventListener(e,()=>clearTimeout(timeout),{passive:true}));
+      a.addEventListener('contextmenu',e=>{e.preventDefault();ignoreClick=true;edit(i);});
+      a.addEventListener('click',e=>{if(held||ignoreClick){e.preventDefault();ignoreClick=false;}});
+      grid.append(a);
+   });
+   if(shortcuts.length<20){let add=document.createElement('a');add.className='shortcut add';add.href='#';
+      add.innerHTML='<div class="tile">+</div><small>Adicionar</small>';
+      add.addEventListener('click',e=>{e.preventDefault();edit(-1);});grid.append(add);}
+ }
+ function edit(i){editIndex=i;const current=i>=0?shortcuts[i]:{name:'',url:'https://'};
+  document.getElementById('modalTitle').textContent=i>=0?'Editar atalho':'Adicionar atalho';
+  document.getElementById('shortcutName').value=current.name;
+  document.getElementById('shortcutUrl').value=current.url;
+  document.getElementById('moveActions').style.display=i>=0?'flex':'none';
+  document.getElementById('editor').classList.add('open');}
+ function close(){document.getElementById('editor').classList.remove('open');}
+ document.getElementById('save').onclick=()=>{
+   const name=document.getElementById('shortcutName').value.trim();
+   const url=normalize(document.getElementById('shortcutUrl').value);
+   if(!name||!url){alert('Preencha um nome e um endereço HTTP ou HTTPS válido.');return;}
+   if(editIndex>=0)shortcuts[editIndex]={name,url};else shortcuts.push({name,url});
+   persist();render();close();
+ };
+ document.getElementById('cancel').onclick=close;
+ document.getElementById('editor').addEventListener('click',e=>{if(e.target.id==='editor')close();});
+ document.getElementById('remove').onclick=()=>{if(editIndex>=0){shortcuts.splice(editIndex,1);persist();render();close();}};
+ function move(delta){let i=editIndex,j=i+delta;if(i<0||j<0||j>=shortcuts.length)return;
+   [shortcuts[i],shortcuts[j]]=[shortcuts[j],shortcuts[i]];persist();render();edit(j);}
+ document.getElementById('moveLeft').onclick=()=>move(-1);
+ document.getElementById('moveRight').onclick=()=>move(1);
+ render();
+
+ const input=document.getElementById('query'),box=document.getElementById('suggest');
+ const online=params.get('suggest')!=='0';
+ let seq=0,timer;
+ function destination(text){text=text.trim();return /^https?:\/\//i.test(text)?text:/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(text)?'https://'+text:'https://www.google.com/search?q='+encodeURIComponent(text);}
+ function navigate(text){box.classList.remove('show');if(text.trim())location.href=destination(text);}
+ function draw(items,value){if(input.value.trim()!==value)return;box.textContent='';
+   let unique=[...new Set(items.filter(v=>typeof v==='string'&&v.trim()).slice(0,7))];
+   unique.forEach(s=>{let row=document.createElement('div');row.className='suggestion';
+      row.innerHTML='<svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>';
+      let span=document.createElement('span');span.textContent=s;row.append(span);
+      row.addEventListener('click',()=>navigate(s));box.append(row);});
+   box.classList.toggle('show',unique.length>0);
+ }
+ input.addEventListener('input',()=>{
+   const text=input.value.trim();seq++;clearTimeout(timer);
+   if(text.length<2){box.classList.remove('show');return;}
+   let local=shortcuts.filter(s=>s.name.toLowerCase().includes(text.toLowerCase())).map(s=>s.url);
+   draw(local,text);
+   if(online&&text.length>=2){const localSeq=seq;timer=setTimeout(()=>{
+     // Native Android intercepts this prompt only for the trusted local home page.
+     prompt('tek-suggest:'+text,'');
+   },320);}
+ });
+ window.tekReceiveSuggestions=function(query,items){
+    if(query!==input.value.trim())return;
+    let local=shortcuts.filter(s=>s.name.toLowerCase().includes(query.toLowerCase())).map(s=>s.url);
+    draw([...local,...(Array.isArray(items)?items:[])],query);
+ };
+ document.getElementById('searchForm').addEventListener('submit',e=>{e.preventDefault();navigate(input.value);});
+})();
 </script>
 </body>
 </html>

@@ -61,22 +61,22 @@ public final class TekTabs {
     public void show(){
         dialog=new Dialog(a,android.R.style.Theme_Black_NoTitleBar);
         LinearLayout root=new LinearLayout(a);root.setOrientation(1);root.setBackgroundColor(base());
-        root.setPadding(dp(18),dp(23),dp(18),dp(12));
+        root.setPadding(dp(16),dp(14),dp(16),dp(10));
         LinearLayout head=new LinearLayout(a);head.setGravity(Gravity.CENTER_VERTICAL);root.addView(head);
         TextView title=label("Abas",27,Color.WHITE,true);
-        head.addView(title,new LinearLayout.LayoutParams(0,dp(50),1));
+        head.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         TextView count=label(tabs.size()+(tabs.size()==1?" aba":" abas"),12,accent(),false);
         count.setGravity(Gravity.CENTER);count.setPadding(dp(14),0,dp(14),0);
-        count.setBackground(bg(purple?0xff23182e:0xff252529,purple?0xff473154:0xff37373f,28));
+        count.setBackground(bg(TekTheme.surface(a),accent(),28));
         head.addView(count,new LinearLayout.LayoutParams(-2,dp(34)));
-        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);
+        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout body=new LinearLayout(a);body.setOrientation(1);scroll.addView(body);
         for(int start=0;start<tabs.size();start+=2){
             LinearLayout row=new LinearLayout(a);row.setOrientation(0);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(226));
-            rp.setMargins(0,dp(13),0,dp(4));body.addView(row,rp);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(190));
+            rp.setMargins(0,dp(10),0,dp(3));body.addView(row,rp);
             for(int col=0;col<2;col++){
                 int index=start+col;
                 if(index>=tabs.size()){
@@ -85,7 +85,7 @@ public final class TekTabs {
                 WebView web=tabs.get(index);
                 LinearLayout card=new LinearLayout(a);card.setOrientation(1);
                 card.setBackground(bg(TekTheme.surface(a),
-                    index==selected?accent():(purple?0xff453154:0xff34343b),19));
+                    index==selected?accent():0xff353541,16));
                 card.setClipToOutline(true);
                 LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(0,-1,1);
                 cardLp.setMargins(col==0?0:dp(6),0,col==0?dp(6):0,0);row.addView(card,cardLp);
@@ -97,7 +97,7 @@ public final class TekTabs {
                     if(latest!=null){bitmap=latest;previews.put(web,latest);}
                 }
                 if(bitmap!=null){
-                    ImageView img=new ImageView(a);img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    ImageView img=new ImageView(a);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setBackgroundColor(TekTheme.base(a));
                     img.setImageBitmap(bitmap);
                     frame.addView(img,new android.widget.FrameLayout.LayoutParams(-1,-1));
                     View tint=new View(a);tint.setBackgroundColor(0x16000000);
@@ -110,11 +110,11 @@ public final class TekTabs {
                 TextView x=label("×",27,Color.WHITE,false);x.setGravity(Gravity.CENTER);
                 x.setBackground(bg(0xaa101014,0,30));
                 android.widget.FrameLayout.LayoutParams xp=new android.widget.FrameLayout.LayoutParams(dp(39),dp(39),Gravity.TOP|Gravity.RIGHT);
-                xp.setMargins(0,dp(7),dp(7),0);frame.addView(x,xp);
+                xp.setMargins(0,dp(5),dp(5),0);frame.addView(x,xp);
                 x.setOnClickListener(v->{dialog.dismiss();onClose.accept(index);});
                 LinearLayout bottom=new LinearLayout(a);bottom.setOrientation(1);
-                bottom.setPadding(dp(12),dp(9),dp(10),dp(11));
-                card.addView(bottom,new LinearLayout.LayoutParams(-1,dp(71)));
+                bottom.setPadding(dp(10),dp(7),dp(9),dp(8));
+                card.addView(bottom,new LinearLayout.LayoutParams(-1,dp(55)));
                 String name=web.getTitle();
                 if(name==null||name.trim().isEmpty())name="Nova aba";
                 TextView nameView=label(name,13,Color.WHITE,true);
@@ -126,22 +126,22 @@ public final class TekTabs {
                     try{host=android.net.Uri.parse(uri).getHost();}catch(Exception ignored){}
                 }
                 TextView url=label(host==null?"Página":host,11,0xffaaa9b2,false);
-                url.setSingleLine();url.setEllipsize(TextUtils.TruncateAt.END);url.setPadding(0,dp(6),0,0);
+                url.setSingleLine();url.setEllipsize(TextUtils.TruncateAt.END);url.setPadding(0,dp(3),0,0);
                 bottom.addView(url);
                 card.setOnClickListener(v->{dialog.dismiss();onSelect.accept(index);});
             }
         }
-        TextView newTab=label("+  Nova aba",16,purple?0xff120c18:0xff17171a,true);
+        TextView newTab=label("+  Nova aba",15,0xff101318,true);
         newTab.setGravity(Gravity.CENTER);
         newTab.setBackground(bg(accent(),0,16));
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,dp(55));np.setMargins(0,dp(20),0,dp(7));body.addView(newTab,np);
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,dp(45));np.setMargins(0,dp(12),0,dp(5));body.addView(newTab,np);
         newTab.setOnClickListener(v->{dialog.dismiss();onNew.run();});
         TextView clear=label("Fechar todas as abas",13,0xffa5a4ae,false);
-        clear.setGravity(Gravity.CENTER);body.addView(clear,new LinearLayout.LayoutParams(-1,dp(43)));
+        clear.setGravity(Gravity.CENTER);body.addView(clear,new LinearLayout.LayoutParams(-1,dp(38)));
         clear.setOnClickListener(v->{dialog.dismiss();onCloseAll.run();});
         LinearLayout footer=new LinearLayout(a);footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.setPadding(dp(10),dp(3),dp(10),0);
-        root.addView(footer,new LinearLayout.LayoutParams(-1,dp(61)));
+        root.addView(footer,new LinearLayout.LayoutParams(-1,dp(58)));
         String[] icons={"home","tabs","tek","download","close"};
         String[] names={"Início","Abas","TEK","Downloads","Fechar"};
         for(int i=0;i<icons.length;i++){

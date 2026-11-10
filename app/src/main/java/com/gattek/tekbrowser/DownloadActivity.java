@@ -46,8 +46,8 @@ public final class DownloadActivity extends Activity {
         public void run(){if(!visible)return;drawItems();refreshHandler.postDelayed(this,1700);}
     };
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
-    private int color(){return purple?0xffd0a1fa:0xffdedee4;}
-    private int background(){return purple?0xff0c0712:0xff090a0d;}
+    private int color(){return TekTheme.accent(this);}
+    private int background(){return TekTheme.base(this);}
     private GradientDrawable bg(int fill,int stroke,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(radius));
         if(stroke!=0)d.setStroke(dp(1),stroke);return d;

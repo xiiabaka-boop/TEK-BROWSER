@@ -75,7 +75,7 @@ public final class TekAddressSuggest {
             row.setOnClickListener(v->{dismiss();choose.accept(s);});
             if(++count>=6)break;
         }
-        if(count==0){dismiss();return;}
+        if(count==0){if(popup!=null){popup.dismiss();popup=null;}return;}
         if(popup!=null)popup.dismiss();
         popup=new PopupWindow(content,input.getWidth(),dp(14+43*count),false);
         popup.setBackgroundDrawable(background(0xff18181e));

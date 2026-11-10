@@ -60,6 +60,7 @@ public final class TekDownloadService extends Service {
         public long[] offsets;
         public volatile boolean stop=false;
         public transient String cookie="";
+        public transient long speedBps=0,lastSpeedTime=0,lastSpeedBytes=0,lastNotifyTime=0;
         JSONObject json(){
             JSONObject o=new JSONObject();
             try {
@@ -130,26 +131,27 @@ public final class TekDownloadService extends Service {
             t.requested=Math.max(1,Math.min(32,intent.getIntExtra("connections",8)));
             t.status="Na fila";t.created=System.currentTimeMillis();
             try {t.cookie=CookieManager.getInstance().getCookie(t.url);} catch(Exception ignored){}
-            tasks.put(t.id,t);persist();queue.execute(()->runDownload(t));
+            tasks.put(t.id,t);persist();notifyTask(t,true);queue.execute(()->runDownload(t));
         }else if(id!=null){
             Task t=tasks.get(id);
             if(t!=null){
                 if(ACTION_PAUSE.equals(action) && ("Baixando".equals(t.status)||"Na fila".equals(t.status))){
-                    t.stop=true;t.status="Pausado";persist();
+                    t.stop=true;t.status="Pausado";persist();notifyTask(t,true);
                 }else if(ACTION_CANCEL.equals(action) && !t.status.equals("Concluído")){
                     String prior=t.status;
-                    t.stop=true;t.status="Cancelado";persist();
+                    t.stop=true;t.status="Cancelado";persist();notifyTask(t,true);
                     if(!"Baixando".equals(prior))staging(t).delete();
                 }else if(ACTION_REMOVE.equals(action) &&
                         !"Baixando".equals(t.status)&&!"Na fila".equals(t.status)){
                     tasks.remove(t.id);persist();
+                    ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(notificationId(t));
                     boolean busy=false;
                     for(Task running:tasks.values())if("Baixando".equals(running.status)||"Na fila".equals(running.status))busy=true;
                     if(!busy){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
                 }else if(ACTION_RESUME.equals(action) &&
                         (t.status.equals("Pausado")||t.status.equals("Falhou"))){
                     t.stop=false;t.status="Na fila";t.error="";
-                    persist();queue.execute(()->runDownload(t));
+                    persist();notifyTask(t,true);queue.execute(()->runDownload(t));
                 }
             }
         }
@@ -180,6 +182,59 @@ public final class TekDownloadService extends Service {
             .setContentIntent(content).setOngoing(true).build();
         startForeground(1303,note);
     }
+    private int notificationId(Task t){return 2000+(t.id.hashCode()&0x3fffffff);}
+    private String bytes(long n){
+        if(n<0)return "—";
+        String[] u={"B","KB","MB","GB"};double v=n;int i=0;
+        while(v>=1024&&i<u.length-1){v/=1024;i++;}
+        return String.format(java.util.Locale.US,"%.1f %s",v,u[i]);
+    }
+    private PendingIntent taskAction(Task t,String action,int offset){
+        Intent i=new Intent(this,TekDownloadService.class)
+            .setAction(action).putExtra("id",t.id);
+        int request=(t.id.hashCode()&0x3fffffff)/4+offset;
+        return PendingIntent.getForegroundService(this,request,i,
+            PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+    private void notifyTask(Task t,boolean force){
+        NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(manager==null)return;
+        boolean running="Baixando".equals(t.status)||"Na fila".equals(t.status);
+        boolean finished="Concluído".equals(t.status);
+        int progress=t.length>0?(int)Math.min(100,100.0*t.downloaded/t.length):0;
+        String detail=(t.length>0?progress+"% • ":"")+bytes(t.downloaded)+
+            (t.length>0?" / "+bytes(t.length):"");
+        if(running && t.speedBps>0)detail+=" • "+bytes(t.speedBps)+"/s";
+        String label=finished?"Download concluído":t.status;
+        Intent open=new Intent(this,DownloadActivity.class);
+        PendingIntent content=PendingIntent.getActivity(this,notificationId(t),open,
+            PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL)
+            .setSmallIcon(finished?android.R.drawable.stat_sys_download_done:android.R.drawable.stat_sys_download)
+            .setContentTitle(t.name)
+            .setContentText(label+" • "+detail)
+            .setContentIntent(content)
+            .setOnlyAlertOnce(running)
+            .setOngoing(running)
+            .setAutoCancel(!running)
+            .setShowWhen(true)
+            .setWhen(t.created>0?t.created:System.currentTimeMillis())
+            .setSubText("TEK Download Manager");
+        if(t.length>0&&running)builder.setProgress(100,progress,false);
+        else if(running)builder.setProgress(0,0,true);
+        if("Baixando".equals(t.status)||"Na fila".equals(t.status)){
+            builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,
+                "Pausar",taskAction(t,ACTION_PAUSE,1)).build());
+            builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,
+                "Cancelar",taskAction(t,ACTION_CANCEL,3)).build());
+        }else if("Pausado".equals(t.status)||"Falhou".equals(t.status)){
+            builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_play,
+                "Continuar",taskAction(t,ACTION_RESUME,2)).build());
+            builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,
+                "Cancelar",taskAction(t,ACTION_CANCEL,3)).build());
+        }
+        manager.notify(notificationId(t),builder.build());
+    }
     private HttpURLConnection connect(Task t,String method,String range) throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(t.url).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(25000);
@@ -197,7 +252,7 @@ public final class TekDownloadService extends Service {
     }
     private void runDownload(Task t){
         if(t.stop||!"Na fila".equals(t.status))return;
-        t.status="Baixando";persist();foreground("Baixando: "+t.name);
+        t.status="Baixando";persist();notifyTask(t,true);foreground("Baixando: "+t.name);
         try{
             File file=staging(t);
             HttpURLConnection head=null;
@@ -244,14 +299,14 @@ public final class TekDownloadService extends Service {
             Uri published=publish(file,t.name);
             t.savedUri=published.toString();t.status="Concluído";t.error="";
             t.downloaded=file.length();file.delete();
-            foreground("Concluído: "+t.name);
+            notifyTask(t,true);foreground("Concluído: "+t.name);
         }catch(Exception e){
             if("Cancelado".equals(t.status)){staging(t).delete();}
             else if("Pausado".equals(t.status))t.status="Pausado";
             else{t.status="Falhou";t.error=e.getCause()==null?e.toString():e.getCause().toString();}
         }finally {
             if("Cancelado".equals(t.status))staging(t).delete();
-            persist();foreground(t.status+": "+t.name);
+            persist();notifyTask(t,true);foreground(t.status+": "+t.name);
             boolean pending=false;
             synchronized(tasks){
                 for(Task other:tasks.values()){
@@ -319,8 +374,18 @@ public final class TekDownloadService extends Service {
     private void updateProgress(Task t){
         long sum=0;
         if(t.offsets!=null)for(long n:t.offsets)sum+=n;
-        t.downloaded=sum;persist();
-        if(t.length>0)foreground(t.name+" • "+(100*sum/t.length)+"%");
+        t.downloaded=sum;
+        long now=System.currentTimeMillis();
+        synchronized(t){
+            if(t.lastSpeedTime==0){t.lastSpeedTime=now;t.lastSpeedBytes=sum;}
+            else if(now-t.lastSpeedTime>=900){
+                t.speedBps=Math.max(0,(sum-t.lastSpeedBytes)*1000/Math.max(1,now-t.lastSpeedTime));
+                t.lastSpeedTime=now;t.lastSpeedBytes=sum;
+            }
+            if(now-t.lastNotifyTime<950)return;
+            t.lastNotifyTime=now;
+        }
+        persist();notifyTask(t,false);
     }
     private Uri publish(File file,String name)throws Exception{
         ContentValues values=new ContentValues();

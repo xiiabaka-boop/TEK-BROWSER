@@ -38,8 +38,8 @@ public class PrivateActivity extends Activity {
         // Must run before using any WebView or CookieManager in this dedicated process.
         if(!profileConfigured){WebView.setDataDirectorySuffix("tek_private");profileConfigured=true;}
         super.onCreate(b);
-        getWindow().setStatusBarColor(0xff08050e);
-        getWindow().setNavigationBarColor(0xff08050e);
+        getWindow().setStatusBarColor(TekTheme.base(this));
+        getWindow().setNavigationBarColor(TekTheme.base(this));
         makeUI();
         // Previous private session is cleared before any new website is loaded.
         CookieManager.getInstance().removeAllCookies(ok->{
@@ -50,14 +50,14 @@ public class PrivateActivity extends Activity {
     }
     private TextView button(String text,LinearLayout bar,Runnable action){
         TextView v=new TextView(this);v.setText(text);v.setTextSize(17);
-        v.setTextColor(0xffdfbfff);v.setGravity(Gravity.CENTER);
+        v.setTextColor(TekTheme.accent(this));v.setGravity(Gravity.CENTER);
         bar.addView(v,new LinearLayout.LayoutParams(0,dp(52),1));
         v.setOnClickListener(w->action.run());return v;
     }
     private void makeUI(){
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff08050e);setContentView(root);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(TekTheme.base(this));setContentView(root);
         TextView title=new TextView(this);title.setText(" ◈  TEK PRIVATE   •   SESSÃO ISOLADA");
-        title.setTextColor(0xffe1bcff);title.setTypeface(null,Typeface.BOLD);title.setTextSize(12);
+        title.setTextColor(TekTheme.accent(this));title.setTypeface(null,Typeface.BOLD);title.setTextSize(12);
         title.setPadding(dp(15),dp(12),dp(12),dp(7));root.addView(title);
         address=new EditText(this);address.setSingleLine(true);address.setTextColor(Color.WHITE);
         address.setTextSize(13);address.setHint("Pesquisar em modo privado");
@@ -72,7 +72,7 @@ public class PrivateActivity extends Activity {
             }return false;
         });
         holder=new FrameLayout(this);root.addView(holder,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout bar=new LinearLayout(this);bar.setBackgroundColor(0xff15101c);root.addView(bar);
+        LinearLayout bar=new LinearLayout(this);bar.setBackgroundColor(TekTheme.surface(this));root.addView(bar);
         button("‹",bar,()->{WebView w=current();if(w!=null&&w.canGoBack())w.goBack();});
         button("›",bar,()->{WebView w=current();if(w!=null&&w.canGoForward())w.goForward();});
         button("+",bar,()->addTab("https://www.google.com"));

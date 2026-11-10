@@ -24,10 +24,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Android API 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Build Debug APK
         run: gradle --no-daemon --stacktrace assembleDebug
       - name: Upload APK artifact

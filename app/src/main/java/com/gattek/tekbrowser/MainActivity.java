@@ -41,9 +41,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Locale;
+import org.json.JSONArray;
+import android.widget.ScrollView;
+import android.widget.Button;
+import android.text.TextWatcher;
+import android.text.Editable;
+import android.webkit.WebResourceResponse;
+import java.io.ByteArrayInputStream;
+import java.net.URL;
 
 /**
- * TEK BROWSER 0.2.0 alpha.
+ * TEK BROWSER 0.3.0 alpha.
  *
  * Android WebView prototype (Chromium rendering via the system provider).
  * Not yet the standalone Chromium fork or multiconnection download engine.
@@ -61,16 +69,42 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private ToolButton tabButton;
     private ToolButton homeButton;
+    private ToolButton bookmarkButton;
+    private BrowserStore store;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("tek_settings", MODE_PRIVATE);
+        store = new BrowserStore(this);
         purple = prefs.getBoolean("tek_purple", false);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
         buildShell();
-        openTab(HOME);
+        restoreTabs();
     }
+
+    private void restoreTabs() {
+        String stored = prefs.getString("tek_tabs", "");
+        try {
+            JSONArray urls = new JSONArray(stored);
+            for (int i=0; i<Math.min(urls.length(),8); i++) {
+                String u=urls.optString(i,HOME);
+                openTab(u.startsWith("https://")||u.startsWith("http://") ? u : HOME);
+            }
+        } catch(Exception ignored) {}
+        if(tabs.isEmpty())openTab(HOME);
+        activeTab=Math.min(Math.max(0,prefs.getInt("tek_active_tab",0)),tabs.size()-1);
+        syncChrome();
+    }
+    private void saveTabs() {
+        JSONArray list=new JSONArray();
+        for(WebView w:tabs) {
+            String u=w.getUrl();
+            list.put(u!=null&&(u.startsWith("https://")||u.startsWith("http://"))?u:HOME);
+        }
+        prefs.edit().putString("tek_tabs",list.toString()).putInt("tek_active_tab",activeTab).apply();
+    }
+    @Override protected void onPause(){saveTabs();super.onPause();}
 
     private int dp(float n) {
         return (int) (n * getResources().getDisplayMetrics().density + 0.5f);
@@ -146,6 +180,9 @@ public class MainActivity extends Activity {
             WebView w = current();
             if (w != null) w.reload();
         });
+        bookmarkButton = new ToolButton("bookmark");
+        browserBar.addView(bookmarkButton, new LinearLayout.LayoutParams(dp(38), dp(44)));
+        bookmarkButton.setOnClickListener(v -> saveCurrentBookmark());
         root.addView(browserBar, new LinearLayout.LayoutParams(-1, dp(61)));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -193,7 +230,7 @@ public class MainActivity extends Activity {
             WebView w = current();
             if (w != null) w.loadUrl(homeUrl());
         });
-        tabButton.setOnClickListener(v -> showTabs());
+        tabButton.setOnClickListener(v -> showTabManager());
         menu.setOnClickListener(this::showMenu);
         syncChrome();
     }
@@ -227,6 +264,10 @@ public class MainActivity extends Activity {
             tabButton.count = Math.max(tabs.size(), 1);
             tabButton.invalidate();
         }
+        if (bookmarkButton != null) {
+            bookmarkButton.selected = w != null && store != null && store.isBookmarked(w.getUrl());
+            bookmarkButton.invalidate();
+        }
         for (int i = 0; i < tabs.size(); i++)
             tabs.get(i).setVisibility(i == activeTab ? View.VISIBLE : View.GONE);
     }
@@ -252,13 +293,28 @@ public class MainActivity extends Activity {
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 String scheme = req.getUrl().getScheme();
+                if ("tek".equalsIgnoreCase(scheme)) {
+                    if ("bookmarks".equalsIgnoreCase(req.getUrl().getHost())) showCollection(true);
+                    return true;
+                }
                 return !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) ||
                     ("file".equalsIgnoreCase(scheme) && req.getUrl().toString().startsWith(HOME)));
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
+                if(!prefs.getBoolean("tek_block_trackers",false))return null;
+                String host=request.getUrl().getHost();
+                if(host!=null && (host.equals("google-analytics.com") ||
+                    host.endsWith(".google-analytics.com") || host.equals("doubleclick.net") ||
+                    host.endsWith(".doubleclick.net") || host.equals("connect.facebook.net"))) {
+                    return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
+                }
+                return null;
             }
             @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
                 if (v == current()) syncChrome();
             }
             @Override public void onPageFinished(WebView v, String u) {
+                store.visit(v.getTitle(),u);
                 if (v == current()) syncChrome();
             }
         });
@@ -268,7 +324,7 @@ public class MainActivity extends Activity {
             }
         });
         w.setDownloadListener((downloadUrl, userAgent, disposition, mime, size) ->
-            systemDownload(downloadUrl, userAgent, disposition, mime));
+            confirmDownload(downloadUrl, userAgent, disposition, mime));
         tabs.add(w);
         activeTab = tabs.size() - 1;
         pageHolder.addView(w, new FrameLayout.LayoutParams(-1, -1));
@@ -336,6 +392,12 @@ public class MainActivity extends Activity {
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenu().add("Nova aba");
         popup.getMenu().add("Fechar aba");
+        popup.getMenu().add("Gerenciar abas");
+        popup.getMenu().add("Favoritos");
+        popup.getMenu().add("Histórico");
+        popup.getMenu().add("Modo privado");
+        popup.getMenu().add("Extensões e proteção");
+        popup.getMenu().add("Conexões por download");
         popup.getMenu().add("Compartilhar página");
         popup.getMenu().add("Downloads");
         popup.getMenu().add(purple ? "Aparência: TEK Black" : "Aparência: TEK Purple");
@@ -345,6 +407,7 @@ public class MainActivity extends Activity {
             switch (value) {
                 case "Nova aba": openTab(HOME); return true;
                 case "Fechar aba": closeTab(); return true;
+                case "Gerenciar abas": showTabManager(); return true;
                 case "Compartilhar página":
                     WebView w = current();
                     if (w != null && !isHome(w)) {
@@ -354,15 +417,17 @@ public class MainActivity extends Activity {
                         startActivity(Intent.createChooser(send, "Compartilhar link"));
                     }
                     return true;
-                case "Downloads":
-                    try { startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)); }
-                    catch (Exception e) { Toast.makeText(this, "Downloads indisponíveis", Toast.LENGTH_SHORT).show(); }
-                    return true;
+                case "Favoritos": showCollection(true); return true;
+                case "Histórico": showCollection(false); return true;
+                case "Modo privado": startActivity(new Intent(this, PrivateActivity.class)); return true;
+                case "Extensões e proteção": showExtensions(); return true;
+                case "Conexões por download": chooseConnections(); return true;
+                case "Downloads": new DownloadPanel(this, purple).show(); return true;
                 case "Aparência: TEK Black": changeTheme(false); return true;
                 case "Aparência: TEK Purple": changeTheme(true); return true;
                 case "Sobre o TEK BROWSER":
-                    new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.2.0 Alpha")
-                        .setMessage("Desenvolvido para a GATTEK.\n\nTemas: TEK Black e TEK Purple.\nMotor atual: Android System WebView (Chromium).\nDownloads: Android DownloadManager.\n\nFork Chromium e TEK Download Engine multiconexão ainda não integrados.")
+                    new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.3.0 Alpha")
+                        .setMessage("GATTEK • TEK Black e TEK Purple.\n\nHistórico e favoritos locais, abas restauráveis, modo privado em processo separado e downloads TEK multiconexão.\n\nMotor de navegação: Android System WebView (Chromium). Extensões Chrome/Firefox não são suportadas.\n\nBuild experimental: evite dados sensíveis até passar por testes no aparelho.")
                         .setPositiveButton("OK", null).show();
                     return true;
                 default: return false;
@@ -371,29 +436,195 @@ public class MainActivity extends Activity {
         popup.show();
     }
 
-    private void systemDownload(String url, String agent, String disposition, String mime) {
-        if (url == null || !url.startsWith("https://")) {
-            Toast.makeText(this, "Apenas downloads HTTPS nesta versão", Toast.LENGTH_LONG).show();
-            return;
+
+    private void confirmDownload(String url,String agent,String disposition,String mime) {
+        if(url==null||!url.startsWith("https://")){
+            Toast.makeText(this,"Downloads TEK exigem HTTPS",Toast.LENGTH_LONG).show();return;
         }
-        try {
-            String name = URLUtil.guessFileName(url, disposition, mime);
-            name = name.replaceAll("[/\\\\\\p{Cntrl}]", "_");
-            if (name.isEmpty()) name = "arquivo";
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle(name);
-            req.setDescription("TEK BROWSER");
-            if (mime != null && !mime.isEmpty()) req.setMimeType(mime);
-            if (agent != null) req.addRequestHeader("User-Agent", agent);
-            String cookie = CookieManager.getInstance().getCookie(url);
-            if (cookie != null && !cookie.isEmpty()) req.addRequestHeader("Cookie", cookie);
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-            ((DownloadManager)getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
-            Toast.makeText(this, "Download iniciado: " + name, Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Não foi possível iniciar o download", Toast.LENGTH_LONG).show();
+        String name=URLUtil.guessFileName(url,disposition,mime);
+        name=name.replaceAll("[/\\\\\\p{Cntrl}]","_");
+        if(name.isEmpty())name="arquivo";
+        final String finalName=name;
+        final int connections=prefs.getInt("tek_connections",8);
+        new AlertDialog.Builder(this).setTitle("Baixar com TEK")
+            .setMessage(finalName+"\\n"+connections+" conexões configuradas (conforme suporte do servidor).\\n\\nOs arquivos finalizados aparecerão na pasta Downloads.")
+            .setNegativeButton("Cancelar",null)
+            .setNeutralButton("Conexões",(d,w)->chooseConnections())
+            .setPositiveButton("Baixar",(d,w)->{
+                try {
+                    TekDownloadService.enqueue(this,url,finalName,connections);
+                    Toast.makeText(this,"Adicionado aos downloads TEK",Toast.LENGTH_SHORT).show();
+                } catch(Exception e) {
+                    Toast.makeText(this,"Falha ao iniciar download",Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
+
+    private void chooseConnections() {
+        final String[] labels={"1 conexão","4 conexões","8 conexões","16 conexões","32 conexões"};
+        final int[] values={1,4,8,16,32};
+        int chosen=2;int current=prefs.getInt("tek_connections",8);
+        for(int i=0;i<values.length;i++)if(values[i]==current)chosen=i;
+        new AlertDialog.Builder(this).setTitle("TEK Download Engine")
+            .setSingleChoiceItems(labels,chosen,(dialog,which)->{
+                prefs.edit().putInt("tek_connections",values[which]).apply();
+                dialog.dismiss();Toast.makeText(this,labels[which]+" selecionadas",Toast.LENGTH_SHORT).show();
+            }).setNegativeButton("Cancelar",null).show();
+    }
+
+    private void showExtensions(){
+        boolean enabled=prefs.getBoolean("tek_block_trackers",false);
+        new AlertDialog.Builder(this).setTitle("TEK Extensions • Experimental")
+            .setMessage("O Android WebView não instala extensões Chrome/Firefox.\\n\\nMódulo integrado disponível: bloqueio básico de alguns rastreadores. Pode afetar sites.")
+            .setMultiChoiceItems(new String[]{"Ativar bloqueio básico de rastreadores"},new boolean[]{enabled},
+                (dialog,which,checked)->prefs.edit().putBoolean("tek_block_trackers",checked).apply())
+            .setPositiveButton("OK",null).show();
+    }
+
+    private void saveCurrentBookmark() {
+        WebView w=current();
+        if(w==null||isHome(w)||w.getUrl()==null)return;
+        String u=w.getUrl();
+        if(store.isBookmarked(u)){
+            new AlertDialog.Builder(this).setTitle("Site já favoritado")
+                .setMessage(w.getTitle()==null?u:w.getTitle())
+                .setPositiveButton("Ver favoritos",(d,x)->showCollection(true))
+                .setNegativeButton("Cancelar",null).show();return;
         }
+        bookmarkEditor(w.getTitle(),u,"",0);
+    }
+    private void bookmarkEditor(String initialTitle,String initialUrl,String initialFolder,long oldId) {
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setPadding(dp(22),dp(8),dp(22),dp(4));
+        EditText name=new EditText(this);name.setSingleLine(true);name.setHint("Nome");name.setText(initialTitle);
+        EditText link=new EditText(this);link.setSingleLine(true);link.setHint("Endereço HTTPS");link.setText(initialUrl);
+        EditText folder=new EditText(this);folder.setSingleLine(true);folder.setHint("Pasta (opcional)");folder.setText(initialFolder);
+        layout.addView(name);layout.addView(link);layout.addView(folder);
+        new AlertDialog.Builder(this).setTitle(oldId==0?"Novo favorito":"Editar favorito")
+            .setView(layout).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Salvar",(dialog,which)->{
+                String u=link.getText().toString().trim();
+                if(!u.startsWith("http://")&&!u.startsWith("https://")){
+                    Toast.makeText(this,"Use um endereço HTTP ou HTTPS",Toast.LENGTH_SHORT).show();return;
+                }
+                if(oldId>0)store.removeBookmark(oldId);
+                store.bookmark(name.getText().toString().trim(),u,folder.getText().toString().trim());
+                syncChrome();Toast.makeText(this,"Favorito salvo",Toast.LENGTH_SHORT).show();
+            }).show();
+    }
+    private void showCollection(boolean bookmarks) {
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(12),dp(5),dp(12),dp(8));
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);
+        search.setHint(bookmarks?"Pesquisar favoritos e pastas":"Pesquisar no histórico");
+        root.addView(search,new LinearLayout.LayoutParams(-1,dp(51)));
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout results=new LinearLayout(this);results.setOrientation(1);
+        scroll.addView(results);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,dp(370)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(bookmarks?"TEK Bookmarks":"TEK History")
+            .setView(root)
+            .setPositiveButton("Fechar",null)
+            .setNeutralButton(bookmarks?"Adicionar":"Limpar tudo",(d,which)->{
+                if(bookmarks)bookmarkEditor("","https://","",0);
+                else new AlertDialog.Builder(this).setTitle("Limpar histórico?")
+                    .setMessage("Isso apaga as visitas locais registradas, mas não os dados salvos por sites.")
+                    .setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Apagar",(dd,ww)->store.clearHistory()).show();
+            }).create();
+        Runnable populate=()->{
+            results.removeAllViews();
+            ArrayList<BrowserStore.Item> items=bookmarks?store.bookmarks(search.getText().toString()):store.history(search.getText().toString());
+            int max=Math.min(items.size(),100);
+            if(items.isEmpty()){
+                TextView empty=listText("Nenhum item encontrado");results.addView(empty);return;
+            }
+            for(int idx=0;idx<max;idx++){
+                BrowserStore.Item item=items.get(idx);
+                String title=(bookmarks&&!item.folder.isEmpty()?"📁 "+item.folder+"  •  ":"")+item.title;
+                TextView row=listText(title+"\\n"+item.url);
+                results.addView(row,new LinearLayout.LayoutParams(-1,dp(68)));
+                row.setOnClickListener(v->{
+                    WebView w=current();if(w!=null)w.loadUrl(item.url);
+                    dialog.dismiss();
+                });
+                row.setOnLongClickListener(v->{
+                    new AlertDialog.Builder(this).setTitle(item.title)
+                        .setItems(bookmarks?new String[]{"Abrir","Editar","Excluir"}:new String[]{"Abrir","Remover visita"},
+                            (d,which)->{
+                                if(which==0){WebView w=current();if(w!=null)w.loadUrl(item.url);dialog.dismiss();}
+                                else if(bookmarks&&which==1){dialog.dismiss();bookmarkEditor(item.title,item.url,item.folder,item.id);}
+                                else{if(bookmarks)store.removeBookmark(item.id);else store.removeHistory(item.id);populateCollection(results,bookmarks,search.getText().toString(),dialog);}
+                            }).show();return true;
+                });
+            }
+        };
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){populate.run();}
+            public void afterTextChanged(Editable s){}
+        });
+        populate.run();dialog.show();
+    }
+    private TextView listText(String text) {
+        TextView v=new TextView(this);v.setText(text);v.setTextColor(color("#DFDFE3","#E2C9FA"));v.setTextSize(13);
+        v.setMaxLines(3);v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(dp(12),dp(7),dp(9),dp(7));
+        return v;
+    }
+    private void populateCollection(LinearLayout results,boolean bookmarks,String query,AlertDialog dialog){
+        results.removeAllViews();
+        ArrayList<BrowserStore.Item> items=bookmarks?store.bookmarks(query):store.history(query);
+        if(items.isEmpty()){results.addView(listText("Nenhum item encontrado"));return;}
+        for(int i=0;i<Math.min(100,items.size());i++){
+            BrowserStore.Item item=items.get(i);
+            TextView row=listText(item.title+"\\n"+item.url);results.addView(row,new LinearLayout.LayoutParams(-1,dp(68)));
+            row.setOnClickListener(v->{WebView w=current();if(w!=null)w.loadUrl(item.url);dialog.dismiss();});
+            row.setOnLongClickListener(v->{if(bookmarks)store.removeBookmark(item.id);else store.removeHistory(item.id);
+                populateCollection(results,bookmarks,query,dialog);return true;});
+        }
+    }
+
+    private void showTabManager() {
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setPadding(dp(12),dp(12),dp(12),dp(12));
+        scroll.addView(layout);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("TEK Tabs • "+tabs.size()+" abas")
+            .setView(scroll).setPositiveButton("+ Nova aba",(d,w)->openTab(HOME))
+            .setNeutralButton("Fechar todas",(d,w)->{
+                new AlertDialog.Builder(this).setTitle("Fechar todas as abas?")
+                    .setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Fechar",(dd,ww)->{
+                        while(tabs.size()>1){activeTab=tabs.size()-1;closeTab();}
+                        WebView one=current();if(one!=null)one.loadUrl(homeUrl());
+                    }).show();
+            }).setNegativeButton("Voltar",null).create();
+        for(int i=0;i<tabs.size();i++){
+            final int index=i;WebView tab=tabs.get(i);
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(7),dp(7),dp(7),dp(7));
+            row.setBackground(bg(color("#171719","#201728"),color("#303036","#443452"),13));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(74));rp.setMargins(0,0,0,dp(9));layout.addView(row,rp);
+            String title=tab.getTitle();if(title==null||title.isEmpty())title="Nova aba";
+            TextView link=listText((i==activeTab?"●  ":"○  ")+title+"\\n"+
+                (tab.getUrl()==null?"Início":tab.getUrl()));
+            row.addView(link,new LinearLayout.LayoutParams(0,-1,1));
+            link.setOnClickListener(v->{activeTab=index;syncChrome();dialog.dismiss();saveTabs();});
+            TextView move=listText("⇅");row.addView(move,new LinearLayout.LayoutParams(dp(43),-1));
+            move.setOnClickListener(v->{
+                new AlertDialog.Builder(this).setTitle("Mover aba")
+                    .setItems(new String[]{"Para cima","Para baixo"},(d,which)->{
+                        int target=which==0?index-1:index+1;
+                        if(target>=0&&target<tabs.size()){
+                            WebView selected= tabs.remove(index);tabs.add(target,selected);
+                            if(activeTab==index)activeTab=target;
+                            else if(index<activeTab&&target>=activeTab)activeTab--;
+                            else if(index>activeTab&&target<=activeTab)activeTab++;
+                            syncChrome();saveTabs();dialog.dismiss();showTabManager();
+                        }
+                    }).show();
+            });
+            TextView close=listText("✕");row.addView(close,new LinearLayout.LayoutParams(dp(40),-1));
+            close.setOnClickListener(v->{activeTab=index;closeTab();saveTabs();dialog.dismiss();showTabManager();});
+        }
+        dialog.show();
     }
 
     @Override public void onBackPressed() {
@@ -403,6 +634,8 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        saveTabs();
+        if(store!=null)store.close();
         for (WebView w : tabs) {
             w.stopLoading();
             if (w.getParent() != null) ((ViewGroup)w.getParent()).removeView(w);
@@ -417,6 +650,7 @@ public class MainActivity extends Activity {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String type;
         int count = 1;
+        boolean selected = false;
         ToolButton(String icon) {
             super(MainActivity.this);
             type = icon;
@@ -454,6 +688,9 @@ public class MainActivity extends Activity {
                 p.setTextAlign(Paint.Align.CENTER);
                 p.setTextSize(count >= 10 ? 10 : 12);
                 canvas.drawText(String.valueOf(count), 12, 16.2f, p);
+            } else if ("bookmark".equals(type)) {
+                line(canvas,6,3,18,3,18,21,12,16,6,21,6,3);
+                if(selected){p.setStyle(Paint.Style.FILL);p.setColor(accent());line(canvas,6,3,18,3,18,21,12,16,6,21,6,3);}
             } else if ("menu".equals(type)) {
                 line(canvas,4,6,20,6);
                 line(canvas,4,12,20,12);

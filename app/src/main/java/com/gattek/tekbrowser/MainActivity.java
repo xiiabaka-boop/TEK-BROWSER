@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         browserBar = new LinearLayout(this);
         browserBar.setPadding(dp(14), dp(9), dp(14), dp(8));
         browserBar.setGravity(Gravity.CENTER_VERTICAL);
-        browserBar.setBackgroundColor(color("#070707", "#0B0710"));
+        browserBar.setBackgroundColor(TekTheme.base(this));
         TextView tek = tekMark();
         browserBar.addView(tek, new LinearLayout.LayoutParams(dp(51), dp(44)));
 
@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setPadding(dp(15), 0, dp(15), 0);
-        address.setBackground(bg(color("#19191C", "#21182B"), color("#29292D", "#493457"), 17));
+        address.setBackground(bg(TekTheme.surface(this), TekTheme.accent(this), 17));
         LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
         addressParams.setMargins(dp(3), 0, dp(7), 0);
         browserBar.addView(address, addressParams);
@@ -258,7 +258,7 @@ public class MainActivity extends Activity {
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
         bottomBar.setPadding(dp(11), dp(4), dp(11), dp(4));
-        bottomBar.setBackground(bg(color("#09090A", "#0C0911"), Color.TRANSPARENT, 0));
+        bottomBar.setBackground(bg(TekTheme.base(this), Color.TRANSPARENT, 0));
 
         ToolButton back = new ToolButton("back");
         ToolButton forward = new ToolButton("forward");
@@ -351,7 +351,26 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 String scheme = req.getUrl().getScheme();
                 if ("tek".equalsIgnoreCase(scheme)) {
-                    if ("bookmarks".equalsIgnoreCase(req.getUrl().getHost())) showCollection(true);
+                    String host=req.getUrl().getHost();
+                    if("bookmarks".equalsIgnoreCase(host))showCollection(true);
+                    if("shortcuts".equalsIgnoreCase(host)&&req.isForMainFrame()&&isHome(view)){
+                        try{
+                            String payload=req.getUrl().getQueryParameter("data");
+                            if(payload!=null&&payload.length()<12000){
+                                JSONArray source=new JSONArray(payload),safe=new JSONArray();
+                                for(int i=0;i<Math.min(source.length(),20);i++){
+                                    org.json.JSONObject item=source.optJSONObject(i);
+                                    if(item==null)continue;
+                                    String name=item.optString("name").trim(),link=item.optString("url").trim();
+                                    if(name.length()>0&&name.length()<=25&&
+                                        (link.startsWith("https://")||link.startsWith("http://"))&&link.length()<500){
+                                        safe.put(new org.json.JSONObject().put("name",name).put("url",link));
+                                    }
+                                }
+                                prefs.edit().putString("tek_shortcuts",safe.toString()).apply();
+                            }
+                        }catch(Exception ignored){}
+                    }
                     return true;
                 }
                 return !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) ||
@@ -365,6 +384,10 @@ public class MainActivity extends Activity {
                 if (v == current()) syncChrome();
             }
             @Override public void onPageFinished(WebView v, String u) {
+                if(u!=null&&u.startsWith(HOME)){
+                    String saved=prefs.getString("tek_shortcuts",null);
+                    if(saved!=null) v.evaluateJavascript("window.tekLoadShortcuts("+saved+")",null);
+                }
                 store.visit(v.getTitle(),u);
                 if (v == current()) {
                     syncChrome();
@@ -377,7 +400,12 @@ public class MainActivity extends Activity {
                                                  String defaultValue,JsPromptResult result){
                 if(url!=null&&url.startsWith(HOME)&&view.getUrl()!=null&&
                     view.getUrl().startsWith(HOME)&&message!=null&&
-                    message.startsWith("tek-suggest:")){
+                    (message.startsWith("tek-suggest:")||message.startsWith("tek-ime:"))){
+                    if(message.startsWith("tek-ime:")){
+                        result.confirm("");
+                        if(bottomBar!=null)bottomBar.setVisibility(message.endsWith("1")?View.GONE:View.VISIBLE);
+                        return true;
+                    }
                     result.confirm("");
                     String query=message.substring("tek-suggest:".length()).trim();
                     if(query.length()>1&&query.length()<=120&&prefs.getBoolean("tek_suggestions",true)){
@@ -814,7 +842,7 @@ public class MainActivity extends Activity {
             p.reset(); p.setAntiAlias(true); p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND); p.setStrokeWidth(1.9f);
             p.setStyle(Paint.Style.STROKE);
-            p.setColor(color("#CBCBD0", "#C9A1F3"));
+            p.setColor(accent());
             if ("back".equals(type)) {
                 line(canvas, 19,12,5,12,11,6);
                 line(canvas,5,12,11,18);

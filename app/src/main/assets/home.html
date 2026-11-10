@@ -121,7 +121,14 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
  ];
  function read(){try{let x=JSON.parse(localStorage.getItem('tek_shortcuts_v1'));if(Array.isArray(x))return x.filter(v=>v&&v.name&&/^https?:\/\//i.test(v.url)).slice(0,20);}catch(e){}return defaults.map(x=>({...x}));}
  let shortcuts=read(),editIndex=-1,ignoreClick=false;
- function persist(){try{localStorage.setItem('tek_shortcuts_v1',JSON.stringify(shortcuts));}catch(e){}}
+ function persist(){
+   try{localStorage.setItem('tek_shortcuts_v1',JSON.stringify(shortcuts));}catch(e){}
+   // Native preference backup also works on WebView builds that restrict file:// storage.
+   location.href='tek://shortcuts?data='+encodeURIComponent(JSON.stringify(shortcuts));
+ }
+ window.tekLoadShortcuts=function(items){
+   if(Array.isArray(items)){shortcuts=items.filter(x=>x&&x.name&&/^https?:\/\//i.test(x.url)).slice(0,20);render();}
+ };
  function normalize(url){url=(url||'').trim();if(!/^https?:\/\//i.test(url))url='https://'+url;try{let u=new URL(url);return /^https?:$/.test(u.protocol)&&u.hostname.includes('.')?u.href:null;}catch(e){return null;}}
  function iconFor(url){try{let u=new URL(url);return u.origin+'/favicon.ico';}catch(e){return '';}}
  function render(){
@@ -165,6 +172,9 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
  document.getElementById('moveLeft').onclick=()=>move(-1);
  document.getElementById('moveRight').onclick=()=>move(1);
  render();
+ // Extra keyboard hint: some Samsung WebView versions do not expose IME insets reliably.
+ document.addEventListener('focusin',e=>{if(e.target&&e.target.tagName==='INPUT')prompt('tek-ime:1','');});
+ document.addEventListener('focusout',e=>{if(e.target&&e.target.tagName==='INPUT')prompt('tek-ime:0','');});
 
  const input=document.getElementById('query'),box=document.getElementById('suggest');
  const online=params.get('suggest')!=='0';

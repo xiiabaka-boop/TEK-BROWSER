@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.speech.RecognizerIntent;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -63,7 +64,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URL;
 
 /**
- * TEK BROWSER 0.5.0 alpha.
+ * TEK BROWSER 0.6.0 alpha.
  *
  * Android WebView prototype (Chromium rendering via the system provider).
  * WebView renderer with experimental multiconnection downloader and local shields.
@@ -86,7 +87,9 @@ public class MainActivity extends Activity {
     private TekShields shields;
     private ToolButton shieldButton;
     private final WeakHashMap<WebView,Bitmap> previews = new WeakHashMap<>();
-    private static final int REQUEST_EXTENSION=1044, REQUEST_IMAGE=1045;
+    private static final int REQUEST_EXTENSION=1044, REQUEST_IMAGE=1045, REQUEST_VOICE=1046;
+    private boolean voiceFromHome=false;
+    private String lastExtensionOffer="";
     private TekAddressSuggest addressSuggestions;
 
     @Override public void onCreate(Bundle state) {
@@ -207,7 +210,7 @@ public class MainActivity extends Activity {
         address.setTextSize(13.5f);
         address.setTextColor(Color.WHITE);
         address.setHintTextColor(0xff88888e);
-        address.setHint("Pesquisar ou digitar URL");
+        address.setHint(TekLocale.tr(this,"Pesquisar ou digitar URL"));
         address.setSelectAllOnFocus(true);
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
@@ -216,6 +219,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
         addressParams.setMargins(dp(3), 0, dp(7), 0);
         browserBar.addView(address, addressParams);
+        TekIcon voiceButton=new TekIcon(this,"mic",accent());
+        voiceButton.setContentDescription(TekLocale.tr(this,"Pesquisa por voz"));
+        browserBar.addView(voiceButton,new LinearLayout.LayoutParams(dp(34),dp(40)));
+        voiceButton.setOnClickListener(v->startVoiceSearch(false));
         address.setOnEditorActionListener((v, action, event) -> {
             if (action == EditorInfo.IME_ACTION_GO ||
                 (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
@@ -295,7 +302,7 @@ public class MainActivity extends Activity {
     }
     private String homeUrl() {
         return HOME + "?theme="+TekTheme.id(this)+"&suggest="+
-            (prefs.getBoolean("tek_suggestions",true)?"1":"0");
+            (prefs.getBoolean("tek_suggestions",true)?"1":"0")+"&lang="+TekLocale.code(this);
     }
     private WebView current() {
         return activeTab >= 0 && activeTab < tabs.size() ? tabs.get(activeTab) : null;
@@ -390,6 +397,7 @@ public class MainActivity extends Activity {
                 }
                 store.visit(v.getTitle(),u);
                 if (v == current()) {
+                    v.postDelayed(()->{if(v==current())offerExtension(u);},550);
                     syncChrome();
                     v.postDelayed(()->{if(tabs.contains(v)){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},450);
                 }
@@ -400,7 +408,8 @@ public class MainActivity extends Activity {
                                                  String defaultValue,JsPromptResult result){
                 if(url!=null&&url.startsWith(HOME)&&view.getUrl()!=null&&
                     view.getUrl().startsWith(HOME)&&message!=null&&
-                    (message.startsWith("tek-suggest:")||message.startsWith("tek-ime:"))){
+                    (message.startsWith("tek-suggest:")||message.startsWith("tek-ime:")||message.startsWith("tek-voice:"))){
+                    if(message.startsWith("tek-voice:")){result.confirm("");startVoiceSearch(true);return true;}
                     if(message.startsWith("tek-ime:")){
                         result.confirm("");
                         if(bottomBar!=null)bottomBar.setVisibility(message.endsWith("1")?View.GONE:View.VISIBLE);
@@ -547,28 +556,100 @@ public class MainActivity extends Activity {
             }).show("Imagem da página");
     }
 
+    private void startVoiceSearch(boolean fromHome){
+        voiceFromHome=fromHome;
+        try{
+            Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,TekLocale.speech(this));
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT,TekLocale.tr(this,"Pesquisa por voz"));
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
+            startActivityForResult(i,REQUEST_VOICE);
+        }catch(Exception e){
+            Toast.makeText(this,"Instale ou ative um serviço de reconhecimento de fala no Android.",Toast.LENGTH_LONG).show();
+        }
+    }
+    private void chooseAppLanguage(){
+        new AlertDialog.Builder(this).setTitle(TekLocale.tr(this,"Idioma do aplicativo"))
+            .setSingleChoiceItems(TekLocale.NAMES,TekLocale.index(this),(dialog,index)->{
+                dialog.dismiss();
+                if(index==TekLocale.index(this))return;
+                TekLocale.set(this,index);
+                if(addressSuggestions!=null)addressSuggestions.dismiss();
+                buildShell();
+                for(WebView w:tabs)if(isHome(w))w.loadUrl(homeUrl());
+                syncChrome();
+                Toast.makeText(this,TekLocale.NAMES[index],Toast.LENGTH_SHORT).show();
+            }).setNegativeButton(TekLocale.tr(this,"Cancelar"),null).show();
+    }
+    private void showTranslatePage(){
+        WebView w=current();
+        String currentUrl=w==null?null:w.getUrl();
+        if(currentUrl==null||!(currentUrl.startsWith("https://")||currentUrl.startsWith("http://"))){
+            Toast.makeText(this,"Abra um site para traduzir a página.",Toast.LENGTH_SHORT).show();return;
+        }
+        int previous=prefs.getInt("tek_translate_lang",TekLocale.index(this));
+        new AlertDialog.Builder(this).setTitle(TekLocale.tr(this,"Idioma da tradução"))
+            .setSingleChoiceItems(TekLocale.NAMES,previous,(dialog,index)->{
+                dialog.dismiss();prefs.edit().putInt("tek_translate_lang",index).apply();
+                String language=TekLocale.CODES[index];
+                String translated="https://translate.google.com/translate?sl=auto&tl="+
+                    Uri.encode(language)+"&u="+Uri.encode(currentUrl);
+                WebView active=current();if(active!=null)active.loadUrl(translated);
+                Toast.makeText(this,"Tradução externa do Google; alguns sites podem impedir a tradução.",Toast.LENGTH_LONG).show();
+            }).setNegativeButton(TekLocale.tr(this,"Cancelar"),null).show();
+    }
+    private String chromeExtensionId(String pageUrl){
+        if(pageUrl==null)return null;
+        try{
+            Uri u=Uri.parse(pageUrl);
+            String host=u.getHost(),path=u.getPath();
+            if(!"https".equalsIgnoreCase(u.getScheme())||host==null||path==null)return null;
+            if(!("chromewebstore.google.com".equalsIgnoreCase(host)||
+                 "chrome.google.com".equalsIgnoreCase(host)))return null;
+            java.util.regex.Matcher match=java.util.regex.Pattern.compile(
+                "/detail/(?:[^/]+/)?([a-p]{32})(?:/|$)").matcher(path);
+            return match.find()?match.group(1):null;
+        }catch(Exception ignored){return null;}
+    }
+    private void offerExtension(String url){
+        String id=chromeExtensionId(url);
+        if(id==null||id.equals(lastExtensionOffer)||isFinishing())return;
+        lastExtensionOffer=id;
+        new AlertDialog.Builder(this).setTitle(TekLocale.tr(this,"Extensão detectada"))
+            .setMessage("Chrome Web Store • ID: "+id+"\n\nO TEK identificou esta extensão. O motor Android WebView ainda não pode instalar nem executar extensões Chrome. Não clique em instalar esperando que funcione neste navegador.")
+            .setPositiveButton(TekLocale.tr(this,"Verificar compatibilidade"),(d,w)->
+                new AlertDialog.Builder(this).setTitle("TEK Extensions")
+                    .setMessage("Detectada: "+id+"\n\nStatus: incompatível com o motor WebView atual. Para executar extensões como no Kiwi Browser seria necessário um motor Chromium com suporte específico.")
+                    .setPositiveButton("OK",null).show())
+            .setNeutralButton("Salvar nos favoritos",(d,w)->saveCurrentBookmark())
+            .setNegativeButton(TekLocale.tr(this,"Fechar"),null).show();
+    }
     private void showMenu(View anchor) {
         new TekSheet(this,purple)
-            .section("NAVEGAÇÃO")
-            .item("plus","Nova aba","Abrir uma nova página",()->openTab(HOME))
-            .item("tabs","Gerenciar abas",tabs.size()+" abertas",this::showTabManager)
-            .item("private","Nova aba privada","Sessão separada",()->startActivity(new Intent(this,PrivateActivity.class)))
-            .section("BIBLIOTECA")
-            .item("bookmark","Favoritos","Seus sites salvos",()->showCollection(true))
-            .item("history","Histórico","Páginas visitadas",()->showCollection(false))
-            .item("download","Downloads","TEK Download Manager",()->startActivity(new Intent(this,DownloadActivity.class)))
-            .section("PERSONALIZAÇÃO")
-            .item("palette","Aparência e temas",TekTheme.NAMES[TekTheme.index(this)],this::showAppearance)
-            .item("search","Sugestões de pesquisa",prefs.getBoolean("tek_suggestions",true)?"Ativadas • Google":"Desativadas",this::toggleSuggestions)
-            .item("image","Pesquisar por imagem","Galeria ou imagens de páginas",this::chooseImage)
-            .section("PROTEÇÃO E AJUSTES")
-            .item("shield","TEK Shields",shields.enabled()?"Proteção ativa":"Proteção desativada",this::showShields)
-            .item("extensions","TEK Extensions","Reconhecer arquivos CRX e XPI",this::showExtensions)
-            .item("connections","Conexões de download",prefs.getInt("tek_connections",8)+" conexões",this::chooseConnections)
-            .section("PÁGINA")
-            .item("share","Compartilhar página","Enviar o endereço atual",this::shareCurrentPage)
-            .item("close","Fechar aba atual","Encerrar a página selecionada",this::closeTab)
-            .item("info","Sobre o TEK BROWSER","Versão 0.5.0 Alpha",this::showAbout)
+            .section(TekLocale.tr(this,"NAVEGAÇÃO"))
+            .item("plus",TekLocale.tr(this,"Nova aba"),"Abrir uma nova página",()->openTab(HOME))
+            .item("tabs",TekLocale.tr(this,"Gerenciar abas"),tabs.size()+" abertas",this::showTabManager)
+            .item("private",TekLocale.tr(this,"Nova aba privada"),"Sessão separada",()->startActivity(new Intent(this,PrivateActivity.class)))
+            .section(TekLocale.tr(this,"BIBLIOTECA"))
+            .item("bookmark",TekLocale.tr(this,"Favoritos"),"Seus sites salvos",()->showCollection(true))
+            .item("history",TekLocale.tr(this,"Histórico"),"Páginas visitadas",()->showCollection(false))
+            .item("download",TekLocale.tr(this,"Downloads"),"TEK Download Manager",()->startActivity(new Intent(this,DownloadActivity.class)))
+            .section(TekLocale.tr(this,"PERSONALIZAÇÃO"))
+            .item("mic",TekLocale.tr(this,"Pesquisa por voz"),"Falar para preencher a pesquisa",()->startVoiceSearch(isHome(current())))
+            .item("translate",TekLocale.tr(this,"Traduzir página"),"Tradução online da página atual",this::showTranslatePage)
+            .item("globe",TekLocale.tr(this,"Idioma do aplicativo"),TekLocale.NAMES[TekLocale.index(this)],this::chooseAppLanguage)
+            .item("palette",TekLocale.tr(this,"Aparência e temas"),TekTheme.NAMES[TekTheme.index(this)],this::showAppearance)
+            .item("search",TekLocale.tr(this,"Sugestões de pesquisa"),prefs.getBoolean("tek_suggestions",true)?"Ativadas • Google":"Desativadas",this::toggleSuggestions)
+            .item("image",TekLocale.tr(this,"Pesquisar por imagem"),"Galeria ou imagens de páginas",this::chooseImage)
+            .section(TekLocale.tr(this,"PROTEÇÃO E AJUSTES"))
+            .item("shield",TekLocale.tr(this,"TEK Shields"),shields.enabled()?"Proteção ativa":"Proteção desativada",this::showShields)
+            .item("extensions",TekLocale.tr(this,"TEK Extensions"),"Detectar extensões e analisar arquivos",this::showExtensions)
+            .item("connections",TekLocale.tr(this,"Conexões de download"),prefs.getInt("tek_connections",8)+" conexões",this::chooseConnections)
+            .section(TekLocale.tr(this,"PÁGINA"))
+            .item("share",TekLocale.tr(this,"Compartilhar página"),"Enviar o endereço atual",this::shareCurrentPage)
+            .item("close",TekLocale.tr(this,"Fechar aba atual"),"Encerrar a página selecionada",this::closeTab)
+            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.0 Alpha",this::showAbout)
             .show("TEK / BROWSER");
     }
     private void shareCurrentPage(){
@@ -579,7 +660,7 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i,"Compartilhar página"));
     }
     private void showAbout(){
-        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.5.0 Alpha")
+        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.0 Alpha")
             .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields básico e leitura de manifestos de extensões.\\n\\nMotor: Android System WebView. Extensões Chrome/Firefox são reconhecidas, mas não executadas. O bloqueio de anúncios não é equivalente ao Brave Shields. Versão experimental.")
             .setPositiveButton("OK",null).show();
     }
@@ -640,7 +721,13 @@ public class MainActivity extends Activity {
 
     private void showExtensions(){
         new TekSheet(this,purple)
-            .section("INSPEÇÃO DE EXTENSÕES")
+            .section("EXTENSÕES DO CHROME")
+            .item("extensions",TekLocale.tr(this,"Verificar compatibilidade"),"Detectar a extensão aberta na Chrome Web Store",()->{
+                WebView w=current();String id=chromeExtensionId(w==null?null:w.getUrl());
+                if(id!=null){lastExtensionOffer="";offerExtension(w.getUrl());}
+                else Toast.makeText(this,"Abra uma extensão na Chrome Web Store primeiro.",Toast.LENGTH_LONG).show();
+            })
+            .section("INSPEÇÃO DE ARQUIVOS")
             .item("＋","Escolher arquivo","CRX, XPI, ZIP ou manifest.json",()->{
                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -654,6 +741,21 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==REQUEST_VOICE){
+            if(result==RESULT_OK&&data!=null){
+                ArrayList<String> heard=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if(heard!=null&&!heard.isEmpty()&&!heard.get(0).trim().isEmpty()){
+                    String words=heard.get(0).trim();
+                    if(voiceFromHome && isHome(current())){
+                        WebView w=current();
+                        if(w!=null)w.evaluateJavascript("window.tekVoiceResult("+JSONObject.quote(words)+")",null);
+                    }else if(address!=null){
+                        address.setText(words);address.requestFocus();address.setSelection(address.length());
+                    }
+                }
+            }
+            return;
+        }
         if(request==REQUEST_IMAGE && result==RESULT_OK && data!=null && data.getData()!=null){
             Intent share=new Intent(Intent.ACTION_SEND);
             share.setType("image/*");share.putExtra(Intent.EXTRA_STREAM,data.getData());
@@ -786,7 +888,7 @@ public class MainActivity extends Activity {
                 cachePreview(current());
                 activeTab=index;syncChrome();saveTabs();
             },
-            index->{closeTabAt(index);showTabManager();},
+            index->closeTabAt(index),
             ()->{openTab(HOME);saveTabs();},
             ()->new AlertDialog.Builder(this).setTitle("Fechar todas as abas?")
                     .setNegativeButton("Cancelar",null)

@@ -29,6 +29,7 @@ public final class TekIcon extends View {
         p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.9f);
         p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
         switch(kind){
+            case "home":path(c,3,11,12,4,21,11);path(c,6,10,6,20,18,20,18,10);path(c,10,20,10,14,14,14,14,20);break;
             case "plus":path(c,12,4,12,20);path(c,4,12,20,12);break;
             case "tabs":c.drawRoundRect(3,4,19,18,3,3,p);path(c,9,21,21,21,21,9);break;
             case "private":c.drawArc(4,2,20,21,45,270,false,p);path(c,15,4,18,4);break;

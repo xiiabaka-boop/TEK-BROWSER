@@ -1,40 +1,36 @@
 # TEK BROWSER — GATTEK
 
-Protótipo Android instalável do **TEK BROWSER**, com visual preto AMOLED/prata ou roxo, barra de endereços, abas e downloads via Android DownloadManager.
+Protótipo Android do **TEK BROWSER**.
 
-## Status do código
+## 0.2.0-alpha
 
-- **Navegação real:** Android System WebView (que utiliza Chromium). **Ainda NÃO é um fork de Chromium completo.**
-- **Dois temas:** TEK Black (padrão) e TEK Purple, persistidos localmente.
-- **Abas:** até oito abas, para reduzir pressão de RAM no Galaxy M12.
-- **Downloads:** usa DownloadManager do Android, via HTTPS. Não utiliza o TEK Download Engine multiconexão nesta versão.
-- **Segurança:** limita acesso local, bloqueia mixed content e ativa Safe Browsing. É versão alfa e precisa de testes e atualizações.
+- Interface reprojetada, mais próxima do conceito GATTEK: preto AMOLED/prata ou preto/roxo.
+- Barra de endereço exibida ao navegar (sem barra duplicada na tela inicial).
+- Novo conjunto de ícones vetoriais desenhados em Canvas (não dependem de emoji/fontes do telefone).
+- Barra inferior limpa e transparente, botão central TEK prateado/roxo.
+- Página inicial responsiva, atalhos redesenhados, realces discretos.
+- Até oito abas, pesquisa, voltar/avançar, atualizar, compartilhar.
+- Tema selecionável pelo menu e salvo em preferências.
+- Downloads HTTPS com Android DownloadManager.
 
-## Gerar APK (automático)
+## Limitações
 
-1. Abra a aba [Actions](../../actions) deste repositório.
-2. Entre em **Build TEK BROWSER APK**.
-3. Abra a execução mais recente ou clique em **Run workflow**.
-4. Quando terminar com sucesso, na seção **Artifacts** baixe **TEK-BROWSER-0.1.0-alpha-debug**.
-5. Extraia o ZIP do artefato para obter o arquivo **app-debug.apk** e instale em um aparelho Android de teste.
+Este app ainda **não contém o Chromium completo independente** — a navegação é realizada pelo Android System WebView (base Chromium). O TEK Download Engine multiconexão planejado (até 32 conexões) **não está integrado**. Os testes locais em aparelhos ainda precisam ser realizados.
 
-A execução é acionada também por pushes na branch main. O APK é um build **debug** assinado pelo Android Gradle Plugin; não é uma versão de produção/Play Store. Evite usar a versão alfa para sites sensíveis até os testes de segurança.
+## Como baixar o APK
 
-## Compilar localmente
+Abra a guia [Actions](../../actions), selecione o workflow **Build TEK BROWSER APK** e baixe o artefato da última execução com sucesso. Extraia o arquivo APK do ZIP.
 
-Requer Android SDK (API 35 e build-tools 35), JDK 17 e Gradle 8.9.
+O APK produzido automaticamente é um **debug build**, destinado a testes. Evite usar o protótipo para navegação sensível.
 
-```sh
+## Construção local
+
+Requer Android SDK API 35, JDK 17 e Gradle 8.9.
+
+```shell
 gradle assembleDebug
 ```
 
-APK: app/build/outputs/apk/debug/app-debug.apk
+Saída: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Próximas etapas
-
-- Implementar o TEK Download Engine multiconexão (1 a 32 partes) com estado persistente, gerenciamento de cookies/autenticação, armazenamento MediaStore e serviço em primeiro plano.
-- Tela nativa de downloads, histórico e favoritos.
-- UI e motor completo baseados em fork do Chromium, para substituir o WebView.
-- Testes automatizados e avaliações de segurança no Galaxy M12.
-
-**Projeto:** GATTEK · TEK BROWSER 0.1.0-alpha.
+GATTEK — TEK BROWSER.

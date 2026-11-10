@@ -475,9 +475,12 @@ public class MainActivity extends Activity {
     private void showExtensions(){
         boolean enabled=prefs.getBoolean("tek_block_trackers",false);
         new AlertDialog.Builder(this).setTitle("TEK Extensions • Experimental")
-            .setMessage("O Android WebView não instala extensões Chrome/Firefox.\\n\\nMódulo integrado disponível: bloqueio básico de alguns rastreadores. Pode afetar sites.")
-            .setMultiChoiceItems(new String[]{"Ativar bloqueio básico de rastreadores"},new boolean[]{enabled},
+            .setMultiChoiceItems(new String[]{"Ativar bloqueio básico de rastreadores (recurso integrado)"},new boolean[]{enabled},
                 (dialog,which,checked)->prefs.edit().putBoolean("tek_block_trackers",checked).apply())
+            .setNeutralButton("Informações",(d,which)->new AlertDialog.Builder(this)
+                .setTitle("Sobre as extensões")
+                .setMessage("O Android WebView não instala extensões do Chrome ou Firefox. A proteção básica integrada pode afetar o funcionamento de alguns sites.")
+                .setPositiveButton("OK",null).show())
             .setPositiveButton("OK",null).show();
     }
 

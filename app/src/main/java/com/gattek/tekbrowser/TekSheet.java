@@ -26,10 +26,11 @@ public final class TekSheet {
     }
     private final Activity activity;
     private final boolean purple;
+    private final int theme;
     private final ArrayList<Action> actions=new ArrayList<>();
-    public TekSheet(Activity a,boolean purple){this.activity=a;this.purple=purple;}
+    public TekSheet(Activity a,boolean purple){this.activity=a;this.theme=TekTheme.index(a);this.purple=theme==1;}
     private int dp(float n){return (int)(n*activity.getResources().getDisplayMetrics().density+.5f);}
-    private int fg(){return purple?0xffdeb7ff:0xffe6e6e9;}
+    private int fg(){return TekTheme.accent(activity);}
     public TekSheet section(String title){
         actions.add(new Action("",title,"",null,true));return this;
     }
@@ -42,14 +43,14 @@ public final class TekSheet {
         LinearLayout root=new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable background=new GradientDrawable();
-        background.setColor(purple?0xff120b1b:0xff111114);
+        background.setColor(TekTheme.base(activity));
         float r=dp(25);
         background.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
         root.setBackground(background);
         root.setPadding(dp(18),dp(12),dp(18),dp(24));
         TextView handle=new TextView(activity);
         GradientDrawable handleBg=new GradientDrawable();
-        handleBg.setColor(purple?0xff6b4f83:0xff55545c);handleBg.setCornerRadius(dp(6));
+        handleBg.setColor(fg());handleBg.setCornerRadius(dp(6));
         handle.setBackground(handleBg);
         LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(dp(39),dp(4));
         hlp.gravity=Gravity.CENTER_HORIZONTAL;hlp.setMargins(0,0,0,dp(18));
@@ -69,21 +70,44 @@ public final class TekSheet {
         for(Action a:actions){
             if(a.heading){
                 TextView section=new TextView(activity);section.setText(a.title.toUpperCase());
-                section.setTextColor(purple?0xff997aac:0xff898891);
+                section.setTextColor(fg());
                 section.setTextSize(10);section.setLetterSpacing(.11f);
                 section.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
                 section.setPadding(dp(12),dp(17),0,dp(8));list.addView(section);
                 continue;
             }
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(6),dp(10),dp(6));
+            row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(10),dp(6),dp(10),dp(6));
             GradientDrawable rowbg=new GradientDrawable();
-            rowbg.setColor(purple?0xff1e1429:0xff1b1b20);rowbg.setCornerRadius(dp(13));row.setBackground(rowbg);
+            rowbg.setColor(TekTheme.surface(activity));rowbg.setCornerRadius(dp(13));row.setBackground(rowbg);
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(a.subtitle.isEmpty()?53:64));
-            rp.setMargins(0,0,0,dp(5));list.addView(row,rp);
-            TextView icon=new TextView(activity);icon.setText(a.icon);icon.setTextColor(fg());
-            icon.setTextSize(21);icon.setGravity(Gravity.CENTER);
-            row.addView(icon,new LinearLayout.LayoutParams(dp(36),-1));
+            rp.setMargins(0,0,0,dp(7));list.addView(row,rp);
+            android.widget.FrameLayout iconWrap=new android.widget.FrameLayout(activity);
+            GradientDrawable iconBg=new GradientDrawable();
+            iconBg.setColor(TekTheme.surface(activity));
+            iconBg.setCornerRadius(dp(12));
+            iconWrap.setBackground(iconBg);
+            row.addView(iconWrap,new LinearLayout.LayoutParams(dp(40),dp(40)));
+            String type=a.icon;
+            if("＋".equals(type))type="plus";
+            else if("☆".equals(type))type="bookmark";
+            else if("↓".equals(type))type="download";
+            else if("ⓘ".equals(type))type="info";
+            else if("⇄".equals(type))type="connections";
+            else if("✧".equals(type))type="extensions";
+            else if("×".equals(type))type="close";
+            else if("▣".equals(type))type="tabs";
+            else if("☾".equals(type))type="private";
+            else if("◷".equals(type))type="history";
+            else if("⬡".equals(type))type="shield";
+            else if("◐".equals(type))type="palette";
+            else if("↗".equals(type))type="share";
+            else if("Ⅱ".equals(type))type="pause";
+            else if("▶".equals(type))type="play";
+            else if("⌫".equals(type))type="trash";
+            TekIcon icon=new TekIcon(activity,type,fg());
+            android.widget.FrameLayout.LayoutParams ip=new android.widget.FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER);
+            iconWrap.addView(icon,ip);
             LinearLayout labels=new LinearLayout(activity);labels.setOrientation(1);labels.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(9),0,0,0);row.addView(labels,lp);
             TextView t=new TextView(activity);t.setText(a.title);t.setTextColor(0xffefeff1);

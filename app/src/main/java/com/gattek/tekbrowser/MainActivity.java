@@ -41,6 +41,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.WeakHashMap;
+import android.graphics.Bitmap;
+import android.view.WindowInsets;
+import android.os.Build;
+import android.view.WindowManager;
 import org.json.JSONArray;
 import android.widget.ScrollView;
 import android.widget.Button;
@@ -51,10 +56,10 @@ import java.io.ByteArrayInputStream;
 import java.net.URL;
 
 /**
- * TEK BROWSER 0.3.0 alpha.
+ * TEK BROWSER 0.4.0 alpha.
  *
  * Android WebView prototype (Chromium rendering via the system provider).
- * Not yet the standalone Chromium fork or multiconnection download engine.
+ * WebView renderer with experimental multiconnection downloader and local shields.
  */
 public class MainActivity extends Activity {
     private static final String HOME = "file:///android_asset/home.html";
@@ -71,11 +76,17 @@ public class MainActivity extends Activity {
     private ToolButton homeButton;
     private ToolButton bookmarkButton;
     private BrowserStore store;
+    private TekShields shields;
+    private ToolButton shieldButton;
+    private final WeakHashMap<WebView,Bitmap> previews = new WeakHashMap<>();
+    private static final int REQUEST_EXTENSION=1044;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("tek_settings", MODE_PRIVATE);
         store = new BrowserStore(this);
+        shields = new TekShields(this);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         purple = prefs.getBoolean("tek_purple", false);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
@@ -143,6 +154,15 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
         setContentView(root);
+        // Android 11+ IME visibility: hide browser toolbar whenever the software keyboard is shown.
+        if(Build.VERSION.SDK_INT>=30){
+            root.setOnApplyWindowInsetsListener((view,insets)->{
+                if(bottomBar!=null){
+                    bottomBar.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.GONE:View.VISIBLE);
+                }
+                return insets;
+            });
+        }
 
         // The address bar belongs to web pages, not the start page.
         browserBar = new LinearLayout(this);
@@ -180,6 +200,9 @@ public class MainActivity extends Activity {
             WebView w = current();
             if (w != null) w.reload();
         });
+        shieldButton = new ToolButton("shield");
+        browserBar.addView(shieldButton, new LinearLayout.LayoutParams(dp(37),dp(44)));
+        shieldButton.setOnClickListener(v -> showShields());
         bookmarkButton = new ToolButton("bookmark");
         browserBar.addView(bookmarkButton, new LinearLayout.LayoutParams(dp(38), dp(44)));
         bookmarkButton.setOnClickListener(v -> saveCurrentBookmark());
@@ -264,6 +287,7 @@ public class MainActivity extends Activity {
             tabButton.count = Math.max(tabs.size(), 1);
             tabButton.invalidate();
         }
+        if (shieldButton != null) { shieldButton.selected=shields.enabled();shieldButton.invalidate(); }
         if (bookmarkButton != null) {
             bookmarkButton.selected = w != null && store != null && store.isBookmarked(w.getUrl());
             bookmarkButton.invalidate();
@@ -273,6 +297,7 @@ public class MainActivity extends Activity {
     }
 
     private void openTab(String url) {
+        cachePreview(current());
         if (tabs.size() >= 8) {
             Toast.makeText(this, "Limite de 8 abas no modo leve", Toast.LENGTH_SHORT).show();
             return;
@@ -301,21 +326,18 @@ public class MainActivity extends Activity {
                     ("file".equalsIgnoreCase(scheme) && req.getUrl().toString().startsWith(HOME)));
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
-                if(!prefs.getBoolean("tek_block_trackers",false))return null;
-                String host=request.getUrl().getHost();
-                if(host!=null && (host.equals("google-analytics.com") ||
-                    host.endsWith(".google-analytics.com") || host.equals("doubleclick.net") ||
-                    host.endsWith(".doubleclick.net") || host.equals("connect.facebook.net"))) {
-                    return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
-                }
-                return null;
+                return shields.filter(v,request);
             }
             @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
+                shields.opened(v,u);
                 if (v == current()) syncChrome();
             }
             @Override public void onPageFinished(WebView v, String u) {
                 store.visit(v.getTitle(),u);
-                if (v == current()) syncChrome();
+                if (v == current()) {
+                    syncChrome();
+                    v.postDelayed(()->{if(tabs.contains(v)){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},450);
+                }
             }
         });
         w.setWebChromeClient(new WebChromeClient() {
@@ -368,15 +390,33 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancelar", null).show();
     }
 
-    private void closeTab() {
-        WebView w = current();
-        if (w == null) return;
-        tabs.remove(activeTab);
-        if (w.getParent() != null) ((ViewGroup)w.getParent()).removeView(w);
-        w.stopLoading();
-        w.destroy();
-        if (tabs.isEmpty()) { activeTab = -1; openTab(HOME); }
-        else { activeTab = Math.min(activeTab, tabs.size()-1); syncChrome(); }
+    private void cachePreview(WebView w){
+        if(w==null)return;
+        Bitmap b=TekTabs.snapshot(w);
+        if(b!=null)previews.put(w,b);
+    }
+    private void closeTab(){closeTabAt(activeTab);}
+    private void closeTabAt(int index){
+        if(index<0||index>=tabs.size())return;
+        WebView w=tabs.remove(index);
+        shields.forget(w);previews.remove(w);
+        if(w.getParent()!=null)((ViewGroup)w.getParent()).removeView(w);
+        w.stopLoading();w.destroy();
+        if(tabs.isEmpty()){activeTab=-1;openTab(HOME);}
+        else{
+            if(index<activeTab)activeTab--;
+            else if(index==activeTab)activeTab=Math.min(activeTab,tabs.size()-1);
+            syncChrome();
+        }
+        saveTabs();
+    }
+    private void closeAllTabs(){
+        for(WebView w:new ArrayList<>(tabs)){
+            shields.forget(w);previews.remove(w);
+            if(w.getParent()!=null)((ViewGroup)w.getParent()).removeView(w);
+            w.stopLoading();w.destroy();
+        }
+        tabs.clear();activeTab=-1;openTab(HOME);saveTabs();
     }
 
     private void changeTheme(boolean toPurple) {
@@ -389,53 +429,57 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(this, anchor);
-        popup.getMenu().add("Nova aba");
-        popup.getMenu().add("Fechar aba");
-        popup.getMenu().add("Gerenciar abas");
-        popup.getMenu().add("Favoritos");
-        popup.getMenu().add("Histórico");
-        popup.getMenu().add("Modo privado");
-        popup.getMenu().add("Extensões e proteção");
-        popup.getMenu().add("Conexões por download");
-        popup.getMenu().add("Compartilhar página");
-        popup.getMenu().add("Downloads");
-        popup.getMenu().add(purple ? "Aparência: TEK Black" : "Aparência: TEK Purple");
-        popup.getMenu().add("Sobre o TEK BROWSER");
-        popup.setOnMenuItemClickListener(item -> {
-            String value = item.getTitle().toString();
-            switch (value) {
-                case "Nova aba": openTab(HOME); return true;
-                case "Fechar aba": closeTab(); return true;
-                case "Gerenciar abas": showTabManager(); return true;
-                case "Compartilhar página":
-                    WebView w = current();
-                    if (w != null && !isHome(w)) {
-                        Intent send = new Intent(Intent.ACTION_SEND);
-                        send.setType("text/plain");
-                        send.putExtra(Intent.EXTRA_TEXT, w.getUrl());
-                        startActivity(Intent.createChooser(send, "Compartilhar link"));
-                    }
-                    return true;
-                case "Favoritos": showCollection(true); return true;
-                case "Histórico": showCollection(false); return true;
-                case "Modo privado": startActivity(new Intent(this, PrivateActivity.class)); return true;
-                case "Extensões e proteção": showExtensions(); return true;
-                case "Conexões por download": chooseConnections(); return true;
-                case "Downloads": new DownloadPanel(this, purple).show(); return true;
-                case "Aparência: TEK Black": changeTheme(false); return true;
-                case "Aparência: TEK Purple": changeTheme(true); return true;
-                case "Sobre o TEK BROWSER":
-                    new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.3.0 Alpha")
-                        .setMessage("GATTEK • TEK Black e TEK Purple.\n\nHistórico e favoritos locais, abas restauráveis, modo privado em processo separado e downloads TEK multiconexão.\n\nMotor de navegação: Android System WebView (Chromium). Extensões Chrome/Firefox não são suportadas.\n\nBuild experimental: evite dados sensíveis até passar por testes no aparelho.")
-                        .setPositiveButton("OK", null).show();
-                    return true;
-                default: return false;
-            }
-        });
-        popup.show();
+        new TekSheet(this,purple)
+            .section("NAVEGAÇÃO")
+            .item("＋","Nova aba","Abrir uma nova página",()->openTab(HOME))
+            .item("▣","Gerenciar abas",tabs.size()+" abertas",this::showTabManager)
+            .item("☾","Nova aba privada","Sessão separada",()->startActivity(new Intent(this,PrivateActivity.class)))
+            .section("BIBLIOTECA")
+            .item("☆","Favoritos","Seus sites salvos",()->showCollection(true))
+            .item("◷","Histórico","Páginas visitadas",()->showCollection(false))
+            .item("↓","Downloads","TEK Download Manager",()->startActivity(new Intent(this,DownloadActivity.class)))
+            .section("PROTEÇÃO E AJUSTES")
+            .item("⬡","TEK Shields",shields.enabled()?"Proteção ativa":"Proteção desativada",this::showShields)
+            .item("✧","TEK Extensions","Reconhecer arquivos CRX e XPI",this::showExtensions)
+            .item("⇄","Conexões de download",prefs.getInt("tek_connections",8)+" conexões",this::chooseConnections)
+            .item("◐","Aparência",purple?"TEK Purple":"TEK Black",()->changeTheme(!purple))
+            .section("PÁGINA")
+            .item("↗","Compartilhar página","Enviar o endereço atual",this::shareCurrentPage)
+            .item("×","Fechar aba atual","Encerrar a página selecionada",this::closeTab)
+            .item("ⓘ","Sobre o TEK BROWSER","Versão 0.4.0 Alpha",this::showAbout)
+            .show("TEK / BROWSER");
     }
-
+    private void shareCurrentPage(){
+        WebView w=current();
+        if(w==null||isHome(w))return;
+        Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TEXT,w.getUrl());
+        startActivity(Intent.createChooser(i,"Compartilhar página"));
+    }
+    private void showAbout(){
+        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.4.0 Alpha")
+            .setMessage("GATTEK • TEK Black e TEK Purple.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields básico e leitura de manifestos de extensões.\\n\\nMotor: Android System WebView. Extensões Chrome/Firefox são reconhecidas, mas não executadas. O bloqueio de anúncios não é equivalente ao Brave Shields. Versão experimental.")
+            .setPositiveButton("OK",null).show();
+    }
+    private void showShields(){
+        WebView w=current();String host=shields.hostFor(w);
+        String count=shields.count(w)+" requisições bloqueadas nesta página";
+        TekSheet sheet=new TekSheet(this,purple);
+        sheet.section("PROTEÇÃO DE NAVEGAÇÃO");
+        sheet.item("⬡","TEK Shields: "+(shields.enabled()?"Ligado":"Desligado"),count,()->{shields.toggle("enabled");showShields();});
+        sheet.item("⊘","Bloquear anúncios: "+(shields.ads()?"Sim":"Não"),"Domínios conhecidos de publicidade",()->{shields.toggle("ads");showShields();});
+        sheet.item("◉","Bloquear rastreadores: "+(shields.trackers()?"Sim":"Não"),"Domínios conhecidos de rastreamento",()->{shields.toggle("trackers");showShields();});
+        if(host!=null&&!host.isEmpty()){
+            sheet.section("SITE ATUAL");
+            sheet.item("☑",shields.excepted(host)?"Reativar proteção neste site":"Desativar neste site",
+                host,()->{shields.setException(host,!shields.excepted(host));showShields();});
+        }
+        sheet.item("ⓘ","Como funciona","Bloqueio básico de domínios, não Brave completo",()->
+            new AlertDialog.Builder(this).setTitle("Sobre o TEK Shields")
+                .setMessage("Bloqueia requisições secundárias para uma lista integrada de domínios de anúncios e rastreadores. Sites podem apresentar falhas ou anúncios não bloqueados. Não equivale ao motor de filtros cosméticos e regras de rede do Brave.")
+                .setPositiveButton("OK",null).show());
+        sheet.show("TEK Shields");
+    }
 
     private void confirmDownload(String url,String agent,String disposition,String mime) {
         if(url==null||!url.startsWith("https://")){
@@ -473,15 +517,35 @@ public class MainActivity extends Activity {
     }
 
     private void showExtensions(){
-        boolean enabled=prefs.getBoolean("tek_block_trackers",false);
-        new AlertDialog.Builder(this).setTitle("TEK Extensions • Experimental")
-            .setMultiChoiceItems(new String[]{"Ativar bloqueio básico de rastreadores (recurso integrado)"},new boolean[]{enabled},
-                (dialog,which,checked)->prefs.edit().putBoolean("tek_block_trackers",checked).apply())
-            .setNeutralButton("Informações",(d,which)->new AlertDialog.Builder(this)
-                .setTitle("Sobre as extensões")
-                .setMessage("O Android WebView não instala extensões do Chrome ou Firefox. A proteção básica integrada pode afetar o funcionamento de alguns sites.")
-                .setPositiveButton("OK",null).show())
-            .setPositiveButton("OK",null).show();
+        new TekSheet(this,purple)
+            .section("INSPEÇÃO DE EXTENSÕES")
+            .item("＋","Escolher arquivo","CRX, XPI, ZIP ou manifest.json",()->{
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
+                startActivityForResult(i,REQUEST_EXTENSION);
+            })
+            .item("ⓘ","Compatibilidade","Identifica manifesto e permissões, sem instalação",()->
+                new AlertDialog.Builder(this).setTitle("TEK Extensions")
+                    .setMessage("O TEK consegue inspecionar metadados de extensões CRX, XPI e ZIP. O Android WebView não fornece APIs de extensões de desktop, por isso o pacote não é instalado ou executado.")
+                    .setPositiveButton("OK",null).show())
+            .show("TEK Extensions");
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==REQUEST_EXTENSION&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            Uri source=data.getData();
+            new Thread(()->{
+                String result;
+                try{result=ExtensionInspector.inspect(this,source);}
+                catch(Exception e){result="Não foi possível reconhecer: "+e.getMessage();}
+                final String outcome=result;
+                runOnUiThread(()->{
+                    if(!isFinishing())
+                        new AlertDialog.Builder(this).setTitle("TEK Extensions • Análise")
+                        .setMessage(outcome).setPositiveButton("OK",null).show();
+                });
+            }).start();
+        }
     }
 
     private void saveCurrentBookmark() {
@@ -586,48 +650,18 @@ public class MainActivity extends Activity {
     }
 
     private void showTabManager() {
-        ScrollView scroll=new ScrollView(this);
-        LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setPadding(dp(12),dp(12),dp(12),dp(12));
-        scroll.addView(layout);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("TEK Tabs • "+tabs.size()+" abas")
-            .setView(scroll).setPositiveButton("+ Nova aba",(d,w)->openTab(HOME))
-            .setNeutralButton("Fechar todas",(d,w)->{
-                new AlertDialog.Builder(this).setTitle("Fechar todas as abas?")
+        cachePreview(current());
+        new TekTabs(this,tabs,previews,purple,activeTab,
+            index->{
+                cachePreview(current());
+                activeTab=index;syncChrome();saveTabs();
+            },
+            index->{closeTabAt(index);showTabManager();},
+            ()->{openTab(HOME);saveTabs();},
+            ()->new AlertDialog.Builder(this).setTitle("Fechar todas as abas?")
                     .setNegativeButton("Cancelar",null)
-                    .setPositiveButton("Fechar",(dd,ww)->{
-                        while(tabs.size()>1){activeTab=tabs.size()-1;closeTab();}
-                        WebView one=current();if(one!=null)one.loadUrl(homeUrl());
-                    }).show();
-            }).setNegativeButton("Voltar",null).create();
-        for(int i=0;i<tabs.size();i++){
-            final int index=i;WebView tab=tabs.get(i);
-            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(7),dp(7),dp(7),dp(7));
-            row.setBackground(bg(color("#171719","#201728"),color("#303036","#443452"),13));
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(74));rp.setMargins(0,0,0,dp(9));layout.addView(row,rp);
-            String title=tab.getTitle();if(title==null||title.isEmpty())title="Nova aba";
-            TextView link=listText((i==activeTab?"●  ":"○  ")+title+"\\n"+
-                (tab.getUrl()==null?"Início":tab.getUrl()));
-            row.addView(link,new LinearLayout.LayoutParams(0,-1,1));
-            link.setOnClickListener(v->{activeTab=index;syncChrome();dialog.dismiss();saveTabs();});
-            TextView move=listText("⇅");row.addView(move,new LinearLayout.LayoutParams(dp(43),-1));
-            move.setOnClickListener(v->{
-                new AlertDialog.Builder(this).setTitle("Mover aba")
-                    .setItems(new String[]{"Para cima","Para baixo"},(d,which)->{
-                        int target=which==0?index-1:index+1;
-                        if(target>=0&&target<tabs.size()){
-                            WebView selected= tabs.remove(index);tabs.add(target,selected);
-                            if(activeTab==index)activeTab=target;
-                            else if(index<activeTab&&target>=activeTab)activeTab--;
-                            else if(index>activeTab&&target<=activeTab)activeTab++;
-                            syncChrome();saveTabs();dialog.dismiss();showTabManager();
-                        }
-                    }).show();
-            });
-            TextView close=listText("✕");row.addView(close,new LinearLayout.LayoutParams(dp(40),-1));
-            close.setOnClickListener(v->{activeTab=index;closeTab();saveTabs();dialog.dismiss();showTabManager();});
-        }
-        dialog.show();
+                    .setPositiveButton("Fechar",(d,w)->closeAllTabs()).show()
+        ).show();
     }
 
     @Override public void onBackPressed() {
@@ -639,6 +673,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         saveTabs();
         if(store!=null)store.close();
+        previews.clear();
         for (WebView w : tabs) {
             w.stopLoading();
             if (w.getParent() != null) ((ViewGroup)w.getParent()).removeView(w);
@@ -691,6 +726,9 @@ public class MainActivity extends Activity {
                 p.setTextAlign(Paint.Align.CENTER);
                 p.setTextSize(count >= 10 ? 10 : 12);
                 canvas.drawText(String.valueOf(count), 12, 16.2f, p);
+            } else if ("shield".equals(type)) {
+                line(canvas,12,2,20,6,19,15,12,22,5,15,4,6,12,2);
+                if(selected){line(canvas,8,12,11,15,16,9);}
             } else if ("bookmark".equals(type)) {
                 line(canvas,6,3,18,3,18,21,12,16,6,21,6,3);
                 if(selected){p.setStyle(Paint.Style.FILL);p.setColor(accent());line(canvas,6,3,18,3,18,21,12,16,6,21,6,3);}

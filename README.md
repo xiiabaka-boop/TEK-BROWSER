@@ -1,36 +1,28 @@
 # TEK BROWSER — GATTEK
 
-Protótipo Android do **TEK BROWSER**.
+Protótipo Android do **TEK BROWSER**. Build atual: **0.3.0-alpha**.
 
-## 0.2.0-alpha
+## Funcionalidades nesta versão
+- Navegação pelo Android System WebView, com temas TEK Black e TEK Purple.
+- Favoritos organizados por pastas, edição, exclusão e busca, salvos em SQLite.
+- Histórico local com busca, exclusão individual e limpeza.
+- Abas gerenciáveis (máximo 8) com seleção, fechamento, reordenação e restauração básica de URLs.
+- TEK Private em **processo separado com perfil WebView distinto**; não salva histórico no SQLite normal. Usa cache LOAD_NO_CACHE e limpa cookies/dados de sites no início e encerramento habitual. **Ainda é experimental**: saída abrupta/crash pode comprometer limpeza final. Download privado desativado nesta versão.
+- TEK Download Engine experimental: 1/4/8/16/32 conexões configuráveis; consulta HEAD para detectar Content-Length e Accept-Ranges; download paralelo por HTTP Range quando suportado, fallback para uma conexão; gravação temporária no espaço do app, publicação em Downloads/TEK BROWSER pelo MediaStore; painel de progresso, pausa, retomada e cancelamento.
+- Proteção experimental integrada para alguns hosts de rastreamento, opcional. **Não há suporte à instalação de extensões Chrome/Firefox.**
 
-- Interface reprojetada, mais próxima do conceito GATTEK: preto AMOLED/prata ou preto/roxo.
-- Barra de endereço exibida ao navegar (sem barra duplicada na tela inicial).
-- Novo conjunto de ícones vetoriais desenhados em Canvas (não dependem de emoji/fontes do telefone).
-- Barra inferior limpa e transparente, botão central TEK prateado/roxo.
-- Página inicial responsiva, atalhos redesenhados, realces discretos.
-- Até oito abas, pesquisa, voltar/avançar, atualizar, compartilhar.
-- Tema selecionável pelo menu e salvo em preferências.
-- Downloads HTTPS com Android DownloadManager.
+## Limitações importantes
+- A navegação usa o **Android System WebView**, não uma distribuição Chromium independente.
+- **Modo privado não é anonimato online**: sites, rede e provedor ainda podem observar conexões.
+- As abas restauram URLs (não o estado exato dos formulários).
+- Downloads autenticados que dependam de cookies podem precisar ser reiniciados após encerramento do processo. Pausa e retomada dependem do suporte a Range e do recurso não ter mudado.
+- O motor multiconexão, gerenciamento de memória e processo privado **precisam de testes no Galaxy M12**. Evite dados sensíveis neste build alpha.
+- O downloader usa uma fila de arquivos, com um download por vez e até 32 conexões dentro de cada arquivo.
 
-## Limitações
+## APK
+Abra [Actions](../../actions), selecione **Build TEK BROWSER APK** e baixe o artefato da execução mais recente com sucesso. Extraia o APK do ZIP. Este APK usa assinatura de debug.
 
-Este app ainda **não contém o Chromium completo independente** — a navegação é realizada pelo Android System WebView (base Chromium). O TEK Download Engine multiconexão planejado (até 32 conexões) **não está integrado**. Os testes locais em aparelhos ainda precisam ser realizados.
+## Compilação
+Android SDK API 35, Java 17, Gradle 8.9: `gradle assembleDebug`.
 
-## Como baixar o APK
-
-Abra a guia [Actions](../../actions), selecione o workflow **Build TEK BROWSER APK** e baixe o artefato da última execução com sucesso. Extraia o arquivo APK do ZIP.
-
-O APK produzido automaticamente é um **debug build**, destinado a testes. Evite usar o protótipo para navegação sensível.
-
-## Construção local
-
-Requer Android SDK API 35, JDK 17 e Gradle 8.9.
-
-```shell
-gradle assembleDebug
-```
-
-Saída: `app/build/outputs/apk/debug/app-debug.apk`.
-
-GATTEK — TEK BROWSER.
+GATTEK • TEK BROWSER

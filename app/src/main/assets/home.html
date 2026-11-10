@@ -28,6 +28,8 @@ h1{font-size:24px;line-height:1.1;margin:0;letter-spacing:.07em;font-weight:900}
 .search svg{width:19px;height:19px;stroke:var(--soft);stroke-width:2;fill:none;flex:none}
 .search input{border:0;outline:none;min-width:0;width:100%;background:none;color:var(--fg);font-size:14px}
 .search input::placeholder{color:#909098}
+.voiceBtn{border:0;background:transparent;display:grid;place-items:center;flex:none;width:36px;height:40px;padding:0;color:var(--accent);cursor:pointer}
+.voiceBtn svg{width:22px;height:22px;stroke:var(--accent);stroke-width:1.8;fill:none}
 .titlebar{margin:34px 2px 18px;display:flex;align-items:center;justify-content:space-between}
 .titlebar strong{font-size:11px;letter-spacing:.13em;color:#b9b9bf;font-weight:700}
 .titlebar .hint{font-size:11px;color:#707079}
@@ -88,6 +90,7 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
   <form id="searchForm" class="search">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
     <input id="query" aria-label="Pesquisar ou digitar endereço" autocomplete="off" placeholder="Pesquisar ou digitar endereço" enterkeyhint="go">
+    <button class="voiceBtn" id="voiceSearch" type="button" aria-label="Pesquisa por voz" title="Pesquisa por voz"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg></button>
   </form><div id="suggest" class="suggest" role="listbox"></div>
   <div class="titlebar"><strong>ACESSO RÁPIDO</strong><a href="tek://bookmarks" class="hint" style="color:var(--accent);text-decoration:none">★ Favoritos</a></div>
   <nav class="grid" id="shortcuts" aria-label="Atalhos editáveis"></nav>
@@ -112,6 +115,32 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
  'use strict';
  const params=new URLSearchParams(location.search);
  const theme=params.get('theme')||'black';
+ const language=params.get('lang')||'pt';
+ const locale={
+   en:{'Pesquisar ou digitar endereço':'Search or enter an address','Pesquisa por voz':'Voice search','ACESSO RÁPIDO':'QUICK ACCESS','Favoritos':'Bookmarks','Toque e segure um atalho para editar, remover ou mudar sua posição.':'Touch and hold a shortcut to edit, remove or rearrange it.','PRIVACIDADE • LIBERDADE • GATTEK':'PRIVACY • FREEDOM • GATTEK','Adicionar':'Add','Adicionar atalho':'Add shortcut','Editar atalho':'Edit shortcut','Nome do site':'Website name','Mover':'Move','Excluir':'Delete','Cancelar':'Cancel','Salvar':'Save','Preencha um nome e um endereço HTTP ou HTTPS válido.':'Enter a name and a valid HTTP or HTTPS address.'},
+   es:{'Pesquisar ou digitar endereço':'Buscar o escribir una dirección','Pesquisa por voz':'Búsqueda por voz','ACESSO RÁPIDO':'ACCESO RÁPIDO','Favoritos':'Marcadores','Toque e segure um atalho para editar, remover ou mudar sua posição.':'Mantén pulsado un acceso para editarlo, eliminarlo o moverlo.','PRIVACIDADE • LIBERDADE • GATTEK':'PRIVACIDAD • LIBERTAD • GATTEK','Adicionar':'Añadir','Adicionar atalho':'Añadir acceso','Editar atalho':'Editar acceso','Nome do site':'Nombre del sitio','Mover':'Mover','Excluir':'Eliminar','Cancelar':'Cancelar','Salvar':'Guardar','Preencha um nome e um endereço HTTP ou HTTPS válido.':'Introduce un nombre y una dirección HTTP o HTTPS válida.'},
+   fr:{'Pesquisar ou digitar endereço':'Rechercher ou saisir une adresse','Pesquisa por voz':'Recherche vocale','ACESSO RÁPIDO':'ACCÈS RAPIDE','Favoritos':'Favoris','Toque e segure um atalho para editar, remover ou mudar sua posição.':'Maintenez un raccourci appuyé pour le modifier, le supprimer ou le déplacer.','PRIVACIDADE • LIBERDADE • GATTEK':'CONFIDENTIALITÉ • LIBERTÉ • GATTEK','Adicionar':'Ajouter','Adicionar atalho':'Ajouter un raccourci','Editar atalho':'Modifier le raccourci','Nome do site':'Nom du site','Mover':'Déplacer','Excluir':'Supprimer','Cancelar':'Annuler','Salvar':'Enregistrer','Preencha um nome e um endereço HTTP ou HTTPS válido.':'Saisissez un nom et une adresse HTTP ou HTTPS valide.'},
+   de:{'Pesquisar ou digitar endereço':'Suchen oder Adresse eingeben','Pesquisa por voz':'Sprachsuche','ACESSO RÁPIDO':'SCHNELLZUGRIFF','Favoritos':'Lesezeichen','Toque e segure um atalho para editar, remover ou mudar sua posição.':'Verknüpfung gedrückt halten, um sie zu bearbeiten oder zu verschieben.','PRIVACIDADE • LIBERDADE • GATTEK':'DATENSCHUTZ • FREIHEIT • GATTEK','Adicionar':'Hinzufügen','Adicionar atalho':'Verknüpfung hinzufügen','Editar atalho':'Verknüpfung bearbeiten','Nome do site':'Website-Name','Mover':'Verschieben','Excluir':'Löschen','Cancelar':'Abbrechen','Salvar':'Speichern','Preencha um nome e um endereço HTTP ou HTTPS válido.':'Name und gültige HTTP- oder HTTPS-Adresse eingeben.'},
+   it:{'Pesquisar ou digitar endereço':'Cerca o inserisci un indirizzo','Pesquisa por voz':'Ricerca vocale','ACESSO RÁPIDO':'ACCESSO RAPIDO','Favoritos':'Preferiti','Toque e segure um atalho para editar, remover ou mudar sua posição.':'Tieni premuto un collegamento per modificarlo o spostarlo.','PRIVACIDADE • LIBERDADE • GATTEK':'PRIVACY • LIBERTÀ • GATTEK','Adicionar':'Aggiungi','Adicionar atalho':'Aggiungi collegamento','Editar atalho':'Modifica collegamento','Nome do site':'Nome del sito','Mover':'Sposta','Excluir':'Elimina','Cancelar':'Annulla','Salvar':'Salva','Preencha um nome e um endereço HTTP ou HTTPS válido.':'Inserisci un nome e un indirizzo HTTP o HTTPS valido.'},
+   ja:{'Pesquisar ou digitar endereço':'検索またはアドレス入力','Pesquisa por voz':'音声検索','ACESSO RÁPIDO':'クイックアクセス','Favoritos':'ブックマーク','Toque e segure um atalho para editar, remover ou mudar sua posição.':'ショートカットを長押しして編集・削除・移動できます。','PRIVACIDADE • LIBERDADE • GATTEK':'プライバシー • 自由 • GATTEK','Adicionar':'追加','Adicionar atalho':'ショートカットを追加','Editar atalho':'ショートカットを編集','Nome do site':'サイト名','Mover':'移動','Excluir':'削除','Cancelar':'キャンセル','Salvar':'保存','Preencha um nome e um endereço HTTP ou HTTPS válido.':'有効な名前とURLを入力してください。'},
+   'zh-CN':{'Pesquisar ou digitar endereço':'搜索或输入地址','Pesquisa por voz':'语音搜索','ACESSO RÁPIDO':'快捷访问','Favoritos':'书签','Toque e segure um atalho para editar, remover ou mudar sua posição.':'长按快捷方式可编辑、删除或调整位置。','PRIVACIDADE • LIBERDADE • GATTEK':'隐私 • 自由 • GATTEK','Adicionar':'添加','Adicionar atalho':'添加快捷方式','Editar atalho':'编辑快捷方式','Nome do site':'网站名称','Mover':'移动','Excluir':'删除','Cancelar':'取消','Salvar':'保存','Preencha um nome e um endereço HTTP ou HTTPS válido.':'请输入名称和有效的 HTTP 或 HTTPS 地址。'}
+ };
+ const t=(s)=>locale[language]&&locale[language][s]||s;
+ document.documentElement.lang=language;
+ document.getElementById('query').placeholder=t('Pesquisar ou digitar endereço');
+ document.getElementById('query').setAttribute('aria-label',t('Pesquisar ou digitar endereço'));
+ document.getElementById('voiceSearch').setAttribute('aria-label',t('Pesquisa por voz'));
+ document.getElementById('voiceSearch').title=t('Pesquisa por voz');
+ document.querySelector('.titlebar strong').textContent=t('ACESSO RÁPIDO');
+ document.querySelector('.titlebar .hint').textContent='★ '+t('Favoritos');
+ document.querySelector('.hint-edit').textContent=t('Toque e segure um atalho para editar, remover ou mudar sua posição.');
+ document.querySelector('footer').innerHTML='<span></span>'+t('PRIVACIDADE • LIBERDADE • GATTEK')+'<span></span>';
+ document.getElementById('shortcutName').placeholder=t('Nome do site');
+ document.getElementById('cancel').textContent=t('Cancelar');
+ document.getElementById('save').textContent=t('Salvar');
+ document.getElementById('remove').textContent=t('Excluir');
+ document.getElementById('moveLeft').textContent='← '+t('Mover');
+ document.getElementById('moveRight').textContent=t('Mover')+' →';
  if(['purple','blue','red','green','gold'].includes(theme))document.body.classList.add(theme);
  const defaults=[
   {name:'YouTube',url:'https://www.youtube.com'},{name:'Google',url:'https://www.google.com'},
@@ -147,11 +176,11 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
       grid.append(a);
    });
    if(shortcuts.length<20){let add=document.createElement('a');add.className='shortcut add';add.href='#';
-      add.innerHTML='<div class="tile">+</div><small>Adicionar</small>';
+      add.innerHTML='<div class="tile">+</div><small>'+t('Adicionar')+'</small>';
       add.addEventListener('click',e=>{e.preventDefault();edit(-1);});grid.append(add);}
  }
  function edit(i){editIndex=i;const current=i>=0?shortcuts[i]:{name:'',url:'https://'};
-  document.getElementById('modalTitle').textContent=i>=0?'Editar atalho':'Adicionar atalho';
+  document.getElementById('modalTitle').textContent=t(i>=0?'Editar atalho':'Adicionar atalho');
   document.getElementById('shortcutName').value=current.name;
   document.getElementById('shortcutUrl').value=current.url;
   document.getElementById('moveActions').style.display=i>=0?'flex':'none';
@@ -160,7 +189,7 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
  document.getElementById('save').onclick=()=>{
    const name=document.getElementById('shortcutName').value.trim();
    const url=normalize(document.getElementById('shortcutUrl').value);
-   if(!name||!url){alert('Preencha um nome e um endereço HTTP ou HTTPS válido.');return;}
+   if(!name||!url){alert(t('Preencha um nome e um endereço HTTP ou HTTPS válido.'));return;}
    if(editIndex>=0)shortcuts[editIndex]={name,url};else shortcuts.push({name,url});
    persist();render();close();
  };
@@ -177,6 +206,11 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
  document.addEventListener('focusout',e=>{if(e.target&&e.target.tagName==='INPUT')prompt('tek-ime:0','');});
 
  const input=document.getElementById('query'),box=document.getElementById('suggest');
+ document.getElementById('voiceSearch').addEventListener('click',()=>prompt('tek-voice:1',''));
+ window.tekVoiceResult=function(text){
+   input.value=String(text||'');input.focus();input.setSelectionRange(input.value.length,input.value.length);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+ };
  const online=params.get('suggest')!=='0';
  let seq=0,timer;
  function destination(text){text=text.trim();return /^https?:\/\//i.test(text)?text:/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(text)?'https://'+text:'https://www.google.com/search?q='+encodeURIComponent(text);}

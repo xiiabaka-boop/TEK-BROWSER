@@ -37,8 +37,8 @@ public final class TekTabs {
         this.onSelect=select;this.onClose=close;this.onNew=onNew;this.onCloseAll=onCloseAll;
     }
     private int dp(float x){return (int)(x*a.getResources().getDisplayMetrics().density+.5f);}
-    private int accent(){return purple?0xffc68af6:0xffdedee5;}
-    private int base(){return purple?0xff0b0710:0xff050506;}
+    private int accent(){return TekTheme.accent(a);}
+    private int base(){return TekTheme.base(a);}
     private GradientDrawable bg(int color,int stroke,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));
         if(stroke!=0)d.setStroke(dp(1),stroke);return d;
@@ -84,7 +84,7 @@ public final class TekTabs {
                 }
                 WebView web=tabs.get(index);
                 LinearLayout card=new LinearLayout(a);card.setOrientation(1);
-                card.setBackground(bg(purple?0xff1d1428:0xff19191e,
+                card.setBackground(bg(TekTheme.surface(a),
                     index==selected?accent():(purple?0xff453154:0xff34343b),19));
                 card.setClipToOutline(true);
                 LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(0,-1,1);
@@ -142,15 +142,19 @@ public final class TekTabs {
         LinearLayout footer=new LinearLayout(a);footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.setPadding(dp(10),dp(3),dp(10),0);
         root.addView(footer,new LinearLayout.LayoutParams(-1,dp(61)));
-        String[] icons={"⌂","▣","T","↓","☰"};
+        String[] icons={"home","tabs","tek","download","close"};
         String[] names={"Início","Abas","TEK","Downloads","Fechar"};
         for(int i=0;i<icons.length;i++){
             final int index=i;
             LinearLayout cell=new LinearLayout(a);cell.setOrientation(1);cell.setGravity(Gravity.CENTER);
             footer.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
-            TextView icon=label(icons[i],i==2?28:24,i==1?accent():0xff9796a0,i==2);
-            icon.setGravity(Gravity.CENTER);
-            cell.addView(icon);
+            if(i==2){
+                TextView logo=label("T",27,accent(),true);logo.setGravity(Gravity.CENTER);
+                cell.addView(logo,new LinearLayout.LayoutParams(-1,dp(30)));
+            }else{
+                TekIcon icon=new TekIcon(a,icons[i],i==1?accent():0xff9998a2);
+                cell.addView(icon,new LinearLayout.LayoutParams(dp(30),dp(30)));
+            }
             TextView sub=label(names[i],10,i==1?accent():0xff9998a2,false);
             sub.setGravity(Gravity.CENTER);cell.addView(sub);
             cell.setOnClickListener(v->{

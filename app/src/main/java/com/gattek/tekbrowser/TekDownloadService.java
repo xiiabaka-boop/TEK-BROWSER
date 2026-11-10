@@ -241,6 +241,15 @@ public final class TekDownloadService extends Service {
         }finally {
             if("Cancelado".equals(t.status))staging(t).delete();
             persist();foreground(t.status+": "+t.name);
+            boolean pending=false;
+            synchronized(tasks){
+                for(Task other:tasks.values()){
+                    if("Baixando".equals(other.status)||"Na fila".equals(other.status)){
+                        pending=true;break;
+                    }
+                }
+            }
+            if(!pending){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
         }
     }
     private void runPart(Task t,File file,int i,int n)throws Exception{

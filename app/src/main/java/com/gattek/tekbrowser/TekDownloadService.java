@@ -47,7 +47,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class TekDownloadService extends Service {
     private static final String CHANNEL="tek_downloads";
     private static final String PREF="tek_download_tasks";
-    private static final String ACTION_NEW="tek.new",ACTION_PAUSE="tek.pause",
+    private static final String ACTION_NEW="tek.new",ACTION_REMOVE="tek.remove",ACTION_PAUSE="tek.pause",
         ACTION_RESUME="tek.resume",ACTION_CANCEL="tek.cancel";
     private final Map<String,Task> tasks=Collections.synchronizedMap(new LinkedHashMap<>());
     private ExecutorService queue;
@@ -104,6 +104,10 @@ public final class TekDownloadService extends Service {
         String action=command.equals("pause")?ACTION_PAUSE:command.equals("resume")?ACTION_RESUME:ACTION_CANCEL;
         ctx.startForegroundService(new Intent(ctx,TekDownloadService.class).setAction(action).putExtra("id",id));
     }
+    public static void removeRecord(Context ctx,String id){
+        ctx.startForegroundService(new Intent(ctx,TekDownloadService.class)
+            .setAction(ACTION_REMOVE).putExtra("id",id));
+    }
     @Override public void onCreate(){
         super.onCreate();
         queue=Executors.newSingleThreadExecutor();
@@ -133,8 +137,15 @@ public final class TekDownloadService extends Service {
                 if(ACTION_PAUSE.equals(action) && ("Baixando".equals(t.status)||"Na fila".equals(t.status))){
                     t.stop=true;t.status="Pausado";persist();
                 }else if(ACTION_CANCEL.equals(action) && !t.status.equals("Concluído")){
+                    String prior=t.status;
                     t.stop=true;t.status="Cancelado";persist();
-                    staging(t).delete();
+                    if(!"Baixando".equals(prior))staging(t).delete();
+                }else if(ACTION_REMOVE.equals(action) &&
+                        !"Baixando".equals(t.status)&&!"Na fila".equals(t.status)){
+                    tasks.remove(t.id);persist();
+                    boolean busy=false;
+                    for(Task running:tasks.values())if("Baixando".equals(running.status)||"Na fila".equals(running.status))busy=true;
+                    if(!busy){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
                 }else if(ACTION_RESUME.equals(action) &&
                         (t.status.equals("Pausado")||t.status.equals("Falhou"))){
                     t.stop=false;t.status="Na fila";t.error="";

@@ -50,6 +50,11 @@ public final class TekIcon extends View {
             case "play":path(c,8,5,19,12,8,19,8,5);break;
             case "pause":c.drawRoundRect(6,5,9,19,1,1,p);c.drawRoundRect(15,5,18,19,1,1,p);break;
             case "trash":path(c,5,7,19,7);path(c,9,4,15,4);path(c,7,8,8,20,16,20,17,8);break;
+            case "mic":c.drawRoundRect(9,3,15,14,3,3,p);c.drawArc(5,8,19,19,0,180,false,p);path(c,12,19,12,22);path(c,8,22,16,22);break;
+            case "globe":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);path(c,3,12,21,12);break;
+            case "translate":path(c,2,5,14,5);path(c,8,2,8,8);path(c,4,8,8,13,12,8);path(c,4,16,10,10);path(c,15,21,19,10,23,21);path(c,17,17,21,17);break;
+            case "back":path(c,14,5,7,12,14,19);path(c,8,12,22,12);break;
+            case "forward":path(c,10,5,17,12,10,19);path(c,16,12,2,12);break;
             default:c.drawCircle(12,12,8,p);c.drawCircle(12,12,1.2f,p);break;
         }
         c.restore();

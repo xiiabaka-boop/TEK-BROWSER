@@ -134,7 +134,7 @@ public final class TekDownloadService extends Service {
                     t.stop=true;t.status="Pausado";persist();
                 }else if(ACTION_CANCEL.equals(action) && !t.status.equals("Concluído")){
                     t.stop=true;t.status="Cancelado";persist();
-                    if(!"Baixando".equals(t.status))staging(t).delete();
+                    staging(t).delete();
                 }else if(ACTION_RESUME.equals(action) &&
                         (t.status.equals("Pausado")||t.status.equals("Falhou"))){
                     t.stop=false;t.status="Na fila";t.error="";
@@ -236,7 +236,7 @@ public final class TekDownloadService extends Service {
             foreground("Concluído: "+t.name);
         }catch(Exception e){
             if("Cancelado".equals(t.status)){staging(t).delete();}
-            else if(t.stop||"Pausado".equals(t.status))t.status="Pausado";
+            else if("Pausado".equals(t.status))t.status="Pausado";
             else{t.status="Falhou";t.error=e.getCause()==null?e.toString():e.getCause().toString();}
         }finally {
             if("Cancelado".equals(t.status))staging(t).delete();

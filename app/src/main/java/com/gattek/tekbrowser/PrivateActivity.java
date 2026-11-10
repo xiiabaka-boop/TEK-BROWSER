@@ -32,18 +32,21 @@ public class PrivateActivity extends Activity {
     private TextView tabCount;
     private int selected=-1;
     private boolean closing=false;
+    private static boolean profileConfigured=false;
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     @Override public void onCreate(Bundle b) {
         // Must run before using any WebView or CookieManager in this dedicated process.
-        WebView.setDataDirectorySuffix("tek_private");
+        if(!profileConfigured){WebView.setDataDirectorySuffix("tek_private");profileConfigured=true;}
         super.onCreate(b);
         getWindow().setStatusBarColor(0xff08050e);
         getWindow().setNavigationBarColor(0xff08050e);
-        CookieManager.getInstance().removeAllCookies(null);
-        CookieManager.getInstance().flush();
-        WebStorage.getInstance().deleteAllData();
         makeUI();
-        addTab("https://www.google.com");
+        // Previous private session is cleared before any new website is loaded.
+        CookieManager.getInstance().removeAllCookies(ok->{
+            CookieManager.getInstance().flush();
+            WebStorage.getInstance().deleteAllData();
+            if(!isFinishing()&&!isDestroyed())addTab("https://www.google.com");
+        });
     }
     private TextView button(String text,LinearLayout bar,Runnable action){
         TextView v=new TextView(this);v.setText(text);v.setTextSize(17);
@@ -134,8 +137,7 @@ public class PrivateActivity extends Activity {
         if(closing)return;closing=true;
         for(WebView w:tabs){w.stopLoading();holder.removeView(w);w.clearHistory();w.clearCache(true);w.destroy();}
         tabs.clear();
-        CookieManager.getInstance().removeAllCookies(null);
-        CookieManager.getInstance().flush();
+        CookieManager.getInstance().removeAllCookies(ok->CookieManager.getInstance().flush());
         WebStorage.getInstance().deleteAllData();
     }
     @Override public void onBackPressed(){

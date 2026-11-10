@@ -267,8 +267,8 @@ public class MainActivity extends Activity {
                 if (view == current()) syncChrome();
             }
         });
-        w.setDownloadListener((url, userAgent, disposition, mime, size) ->
-            systemDownload(url, userAgent, disposition, mime));
+        w.setDownloadListener((downloadUrl, userAgent, disposition, mime, size) ->
+            systemDownload(downloadUrl, userAgent, disposition, mime));
         tabs.add(w);
         activeTab = tabs.size() - 1;
         pageHolder.addView(w, new FrameLayout.LayoutParams(-1, -1));

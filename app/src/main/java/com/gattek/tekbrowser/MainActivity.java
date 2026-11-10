@@ -535,10 +535,10 @@ public class MainActivity extends Activity {
         if(request==REQUEST_EXTENSION&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             Uri source=data.getData();
             new Thread(()->{
-                String result;
-                try{result=ExtensionInspector.inspect(this,source);}
-                catch(Exception e){result="Não foi possível reconhecer: "+e.getMessage();}
-                final String outcome=result;
+                String inspection;
+                try{inspection=ExtensionInspector.inspect(this,source);}
+                catch(Exception e){inspection="Não foi possível reconhecer: "+e.getMessage();}
+                final String outcome=inspection;
                 runOnUiThread(()->{
                     if(!isFinishing())
                         new AlertDialog.Builder(this).setTitle("TEK Extensions • Análise")

@@ -75,8 +75,8 @@ public final class DownloadPanel {
             String action=choices[index];
             if(action.equals("Abrir arquivo")){
                 try{
-                    Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(t.savedUri));
-                    intent.setType("application/octet-stream");
+                    Intent intent=new Intent(Intent.ACTION_VIEW);
+                    intent.setDataAndType(Uri.parse(t.savedUri),"application/octet-stream");
                     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     activity.startActivity(intent);
                 }catch(Exception e){

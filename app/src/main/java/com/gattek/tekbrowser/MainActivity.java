@@ -89,6 +89,8 @@ public class MainActivity extends Activity {
     private final WeakHashMap<WebView,Bitmap> previews = new WeakHashMap<>();
     private static final int REQUEST_IMAGE=1045, REQUEST_VOICE=1046;
     private boolean voiceFromHome=false;
+    private String translationOriginalUrl=null;
+    private boolean translationErrorShown=false;
     private boolean chromeCollapsed=false, keyboardVisible=false, tabOverviewVisible=false;
     private boolean fingerScrolling=false;
     private long lastChromeChange=0;
@@ -408,6 +410,18 @@ public class MainActivity extends Activity {
                 return !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) ||
                     ("file".equalsIgnoreCase(scheme) && req.getUrl().toString().startsWith(HOME)));
             }
+            @Override public void onReceivedError(WebView v,WebResourceRequest request,
+                    android.webkit.WebResourceError error){
+                if(request.isForMainFrame()&&isTranslationUrl(request.getUrl().toString())&&
+                        translationOriginalUrl!=null&&!translationErrorShown&&v==current()){
+                    translationErrorShown=true;
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Falha ao traduzir site")
+                        .setMessage("O Google Tradutor não conseguiu carregar esta página. Abrir o site original?")
+                        .setPositiveButton("Abrir original",(d,x)->v.loadUrl(translationOriginalUrl))
+                        .setNegativeButton("Cancelar",null).show();
+                }
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
                 return shields.filter(v,request);
             }
@@ -633,21 +647,42 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,TekLocale.NAMES[index],Toast.LENGTH_SHORT).show();
             }).setNegativeButton(TekLocale.tr(this,"Cancelar"),null).show();
     }
+    private boolean isTranslationUrl(String url){
+        if(url==null)return false;
+        try{
+            String h=Uri.parse(url).getHost();
+            return h!=null&&(h.equals("translate.google.com")||h.endsWith(".translate.goog"));
+        }catch(Exception e){return false;}
+    }
     private void showTranslatePage(){
-        WebView w=current();
-        String currentUrl=w==null?null:w.getUrl();
-        if(currentUrl==null||!(currentUrl.startsWith("https://")||currentUrl.startsWith("http://"))){
+        WebView page=current();String url=page==null?null:page.getUrl();
+        if(isTranslationUrl(url)&&translationOriginalUrl!=null){
+            new AlertDialog.Builder(this).setTitle("Tradução da página")
+                .setMessage("Alguns sites não funcionam no proxy do Google Tradutor. Você pode voltar ao original ou tentar outro idioma.")
+                .setPositiveButton("Abrir página original",(dialog,which)->{
+                    WebView active=current();if(active!=null)active.loadUrl(translationOriginalUrl);
+                })
+                .setNeutralButton("Mudar idioma",(dialog,which)->chooseTranslationLanguage(translationOriginalUrl))
+                .setNegativeButton("Cancelar",null).show();
+            return;
+        }
+        if(url==null||!(url.startsWith("https://")||url.startsWith("http://"))){
             Toast.makeText(this,"Abra um site para traduzir a página.",Toast.LENGTH_SHORT).show();return;
         }
+        chooseTranslationLanguage(url);
+    }
+    private void chooseTranslationLanguage(String originalUrl){
         int previous=prefs.getInt("tek_translate_lang",TekLocale.index(this));
         new AlertDialog.Builder(this).setTitle(TekLocale.tr(this,"Idioma da tradução"))
             .setSingleChoiceItems(TekLocale.NAMES,previous,(dialog,index)->{
                 dialog.dismiss();prefs.edit().putInt("tek_translate_lang",index).apply();
                 String language=TekLocale.CODES[index];
+                translationOriginalUrl=originalUrl;
+                translationErrorShown=false;
                 String translated="https://translate.google.com/translate?sl=auto&tl="+
-                    Uri.encode(language)+"&u="+Uri.encode(currentUrl);
+                    Uri.encode(language)+"&u="+Uri.encode(originalUrl);
                 WebView active=current();if(active!=null)active.loadUrl(translated);
-                Toast.makeText(this,"Tradução externa do Google; alguns sites podem impedir a tradução.",Toast.LENGTH_LONG).show();
+                Toast.makeText(this,"Tradução externa: se o site falhar, toque em Traduzir página para voltar ao original.",Toast.LENGTH_LONG).show();
             }).setNegativeButton(TekLocale.tr(this,"Cancelar"),null).show();
     }
     private void showMenu(View anchor) {

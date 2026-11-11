@@ -39,6 +39,9 @@ public class PrivateActivity extends Activity {
     private int selected=-1;
     private boolean closing=false;
     private TekShields shields;
+    private final java.util.WeakHashMap<WebView,android.graphics.Bitmap> previews=new java.util.WeakHashMap<>();
+    private LinearLayout topBar,footer;
+    private boolean privateTabsVisible=false;
 
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable bg(int color,int border,int radius){
@@ -64,52 +67,40 @@ public class PrivateActivity extends Activity {
         });
     }
     private void tool(LinearLayout bar,String kind,String description,Runnable action){
-        LinearLayout cell=new LinearLayout(this);cell.setOrientation(1);cell.setGravity(Gravity.CENTER);
+        FrameLayout cell=new FrameLayout(this);
         bar.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
-        FrameLayout iconHolder=new FrameLayout(this);
-        cell.addView(iconHolder,new LinearLayout.LayoutParams(dp(42),dp(35)));
-        TekIcon icon=new TekIcon(this,kind,TekTheme.accent(this));
-        iconHolder.addView(icon,new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
+        TekIcon icon=new TekIcon(this,kind,0xffd3d3d8);
+        cell.addView(icon,new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
         if("tabs".equals(kind)){
-            tabCount=text("1",10,TekTheme.base(this),true);tabCount.setGravity(Gravity.CENTER);
-            tabCount.setBackground(bg(TekTheme.accent(this),0,9));
-            FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(19),dp(19),Gravity.TOP|Gravity.RIGHT);
-            p.topMargin=dp(1);iconHolder.addView(tabCount,p);
+            tabCount=text("1",10,0xff101014,true);tabCount.setGravity(Gravity.CENTER);
+            tabCount.setBackground(bg(0xffd3d3d8,0,9));
+            FrameLayout.LayoutParams countLp=new FrameLayout.LayoutParams(dp(19),dp(19),Gravity.TOP|Gravity.RIGHT);
+            countLp.setMargins(0,dp(8),dp(17),0);cell.addView(tabCount,countLp);
         }
-        TextView label=text(description,10,0xffb4bdcd,false);label.setGravity(Gravity.CENTER);
-        cell.addView(label);cell.setContentDescription(description);
+        cell.setContentDescription(description);
         cell.setOnClickListener(v->action.run());
     }
     private void makeUI(){
-        int accent=TekTheme.accent(this);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(TekTheme.base(this));
+        int base=0xff08080b,surface=0xff202026,accent=0xffd2d2d8;
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(base);
         setContentView(root);
-        LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setPadding(dp(18),dp(13),dp(18),dp(9));
-        root.addView(heading,new LinearLayout.LayoutParams(-1,dp(64)));
-        FrameLayout marker=new FrameLayout(this);marker.setBackground(bg(TekTheme.surface(this),accent,13));
-        heading.addView(marker,new LinearLayout.LayoutParams(dp(43),dp(43)));
-        TekIcon privacy=new TekIcon(this,"private",accent);
-        marker.addView(privacy,new FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));
-        LinearLayout texts=new LinearLayout(this);texts.setOrientation(1);
-        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,-2,1);tp.setMargins(dp(13),0,0,0);
-        heading.addView(texts,tp);
-        texts.addView(text("TEK PRIVATE",17,Color.WHITE,true));
-        TextView detail=text(TekLocale.tr(this,"Sessão isolada"),11,0xffb0bfd2,false);
-        detail.setPadding(0,dp(3),0,0);texts.addView(detail);
-        LinearLayout addressBox=new LinearLayout(this);addressBox.setGravity(Gravity.CENTER_VERTICAL);
-        addressBox.setBackground(bg(TekTheme.surface(this),accent,17));
-        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,dp(49));
-        ap.setMargins(dp(15),dp(1),dp(15),dp(11));root.addView(addressBox,ap);
+        topBar=new LinearLayout(this);topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(10),dp(6),dp(10),dp(6));
+        root.addView(topBar,new LinearLayout.LayoutParams(-1,dp(62)));
+        FrameLayout badge=new FrameLayout(this);
+        topBar.addView(badge,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        TekIcon incognito=new TekIcon(this,"private",accent);
+        badge.addView(incognito,new FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));
+        badge.setContentDescription("Modo anônimo");
         address=new EditText(this);address.setSingleLine(true);address.setTextColor(Color.WHITE);
-        address.setTextSize(13);address.setHint(TekLocale.tr(this,"Pesquisar em modo privado"));
-        address.setHintTextColor(0xffa3afbc);address.setSelectAllOnFocus(true);
-        address.setBackgroundColor(Color.TRANSPARENT);address.setPadding(dp(13),0,dp(8),0);
-        addressBox.addView(address,new LinearLayout.LayoutParams(0,-1,1));
+        address.setTextSize(13);address.setHint("Pesquisar ou digitar endereço");
+        address.setHintTextColor(0xffa3a3ad);address.setSelectAllOnFocus(true);
+        address.setBackground(bg(surface,0xff72727d,17));address.setPadding(dp(13),0,dp(12),0);
+        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(45),1);
+        ap.setMargins(dp(4),0,dp(6),0);topBar.addView(address,ap);
         TekIcon mic=new TekIcon(this,"mic",accent);
-        addressBox.addView(mic,new LinearLayout.LayoutParams(dp(43),dp(39)));
-        mic.setOnClickListener(v->startVoice());
-        mic.setContentDescription(TekLocale.tr(this,"Pesquisa por voz"));
+        topBar.addView(mic,new LinearLayout.LayoutParams(dp(34),dp(38)));
+        mic.setOnClickListener(v->startVoice());mic.setContentDescription("Pesquisa por voz");
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setOnEditorActionListener((v,act,event)->{
             if(act==EditorInfo.IME_ACTION_GO||(event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER)){
@@ -117,14 +108,41 @@ public class PrivateActivity extends Activity {
             }return false;
         });
         holder=new FrameLayout(this);root.addView(holder,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.setBackgroundColor(TekTheme.surface(this));footer.setPadding(dp(8),dp(5),dp(8),dp(5));
-        root.addView(footer,new LinearLayout.LayoutParams(-1,dp(64)));
+        footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setBackgroundColor(base);footer.setPadding(dp(8),0,dp(8),0);
+        root.addView(footer,new LinearLayout.LayoutParams(-1,dp(65)));
         tool(footer,"back","Voltar",()->{WebView w=current();if(w!=null&&w.canGoBack())w.goBack();});
-        tool(footer,"forward","Avançar",()->{WebView w=current();if(w!=null&&w.canGoForward())w.goForward();});
-        tool(footer,"plus",TekLocale.tr(this,"Nova aba"),()->addTab("https://www.google.com"));
-        tool(footer,"tabs",TekLocale.tr(this,"Abas"),this::showTabs);
-        tool(footer,"close",TekLocale.tr(this,"Fechar"),this::finish);
+        tool(footer,"private","Início privado",()->{WebView w=current();if(w!=null)w.loadUrl("https://www.google.com");});
+        tool(footer,"tabs","Abas privadas",this::showTabs);
+        tool(footer,"menu","Menu privado",this::showPrivateMenu);
+        final View rootView=root;
+        root.getViewTreeObserver().addOnGlobalLayoutListener(()->{
+            android.graphics.Rect rect=new android.graphics.Rect();
+            rootView.getWindowVisibleDisplayFrame(rect);
+            boolean keyboard=getResources().getDisplayMetrics().heightPixels-rect.bottom>dp(145);
+            footer.setVisibility(keyboard?View.GONE:View.VISIBLE);
+        });
+    }
+    private void showPrivateMenu(){
+        new TekSheet(this,false)
+            .section("TEK PRIVATE")
+            .item("plus","Nova aba privada","Sessão isolada",()->addTab("https://www.google.com"))
+            .item("tabs","Gerenciar abas privadas",tabs.size()+" abertas",this::showTabs)
+            .item("back","Voltar", "Página anterior",()->{
+                WebView w=current();if(w!=null&&w.canGoBack())w.goBack();
+            })
+            .item("forward","Avançar","Próxima página",()->{
+                WebView w=current();if(w!=null&&w.canGoForward())w.goForward();
+            })
+            .item("refresh","Recarregar","Atualizar página",()->{
+                WebView w=current();if(w!=null)w.reload();
+            })
+            .item("close","Fechar aba privada","Encerrar a aba atual",this::closeTab)
+            .item("shield","Privacidade","Histórico e senhas não são salvos nesta sessão",()->
+                new AlertDialog.Builder(this).setTitle("Navegação privada")
+                    .setMessage("O TEK PRIVATE usa um perfil WebView separado. Cookies e dados locais são limpos ao encerrar a sessão. Isso não oculta sua navegação dos sites ou da rede.")
+                    .setPositiveButton("OK",null).show())
+            .show("TEK PRIVATE");
     }
     private void startVoice(){
         try{
@@ -185,30 +203,40 @@ public class PrivateActivity extends Activity {
     }
     private void sync(){
         WebView w=current();if(w==null)return;
-        if(!address.hasFocus())address.setText(w.getUrl()==null?"":w.getUrl());
+        if(!address.hasFocus()){
+            String url=w.getUrl()==null?"":w.getUrl();
+            if(!url.contentEquals(address.getText()))address.setText(url);
+        }
         if(tabCount!=null)tabCount.setText(String.valueOf(tabs.size()));
         for(int i=0;i<tabs.size();i++)tabs.get(i).setVisibility(i==selected?View.VISIBLE:View.GONE);
     }
     private void showTabs(){
-        String[] names=new String[tabs.size()+1];
-        for(int i=0;i<tabs.size();i++)names[i]=(i==selected?"● ":"○ ")+
-            (tabs.get(i).getTitle()==null?TekLocale.tr(this,"Nova aba privada")+" "+(i+1):tabs.get(i).getTitle());
-        names[tabs.size()]="+ "+TekLocale.tr(this,"Nova aba privada");
-        new AlertDialog.Builder(this).setTitle(TekLocale.tr(this,"Abas privadas")).setItems(names,(d,i)->{
-            if(i==tabs.size())addTab("https://www.google.com");
-            else{selected=i;sync();}
-        }).setNeutralButton(TekLocale.tr(this,"Fechar aba"),(d,which)->closeTab())
-        .setNegativeButton(TekLocale.tr(this,"Cancelar"),null).show();
+        WebView w=current();if(w!=null){
+            android.graphics.Bitmap b=TekTabs.snapshot(w);if(b!=null)previews.put(w,b);
+        }
+        privateTabsVisible=true;
+        new TekTabs(this,tabs,previews,false,selected,
+            index->{selected=index;sync();},
+            index->closeTabAt(index),
+            ()->addTab("https://www.google.com"),
+            ()->{while(tabs.size()>1)closeTabAt(tabs.size()-1);
+                if(!tabs.isEmpty())closeTabAt(0);},
+            ()->{WebView active=current();if(active!=null)active.loadUrl("https://www.google.com");},
+            ()->{privateTabsVisible=false;sync();}
+        ).show();
     }
-    private void closeTab(){
-        WebView w=current();if(w==null)return;
-        tabs.remove(selected);holder.removeView(w);shields.forget(w);w.stopLoading();w.destroy();
-        if(tabs.isEmpty())finish();else{selected=Math.min(selected,tabs.size()-1);sync();}
+    private void closeTabAt(int index){
+        if(index<0||index>=tabs.size())return;
+        WebView w=tabs.remove(index);holder.removeView(w);shields.forget(w);
+        previews.remove(w);w.stopLoading();w.clearHistory();w.destroy();
+        if(tabs.isEmpty()){selected=-1;finish();}
+        else{if(index<selected)selected--;selected=Math.min(selected,tabs.size()-1);sync();}
     }
+    private void closeTab(){closeTabAt(selected);}
     private void cleanup(){
         if(closing)return;closing=true;
         for(WebView w:tabs){shields.forget(w);w.stopLoading();holder.removeView(w);w.clearHistory();w.clearCache(true);w.destroy();}
-        tabs.clear();
+        tabs.clear();previews.clear();
         CookieManager.getInstance().removeAllCookies(ok->CookieManager.getInstance().flush());
         WebStorage.getInstance().deleteAllData();
     }

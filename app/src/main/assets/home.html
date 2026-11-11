@@ -68,6 +68,10 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
 .shortcut .tile{position:relative}
 .shortcut .tile img{width:29px;height:29px;object-fit:contain;border-radius:6px}
 .shortcut .tile .initial{font-size:22px;font-weight:800;color:var(--accent)}
+.shortcut .tile .gitmark{font-size:17px;letter-spacing:-.06em;font-weight:900;color:#f4f4f4}
+.shortcut .tile .instamark{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(145deg,#f9cd55 0%,#ed4c69 46%,#8737c7 100%)}
+.shortcut .tile .instamark svg{width:24px;height:24px;stroke:#fff;stroke-width:2.1;fill:none}
+
 .shortcut small{display:block;max-width:75px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shortcut.add .tile{border-style:dashed;border-color:var(--accent);font-size:30px;color:var(--accent)}
 .modalBackdrop{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:30;padding:22px}
@@ -165,9 +169,21 @@ body.gold{--bg:#171209;--surface:#302819;--line:#584725;--accent:#f4c66b;--soft:
    shortcuts.forEach((s,i)=>{
       let a=document.createElement('a');a.className='shortcut';a.href=s.url;
       let tile=document.createElement('div');tile.className='tile';
-      let img=document.createElement('img');img.alt='';img.loading='lazy';img.src=iconFor(s.url);
-      img.onerror=()=>{img.remove();let letter=document.createElement('span');letter.className='initial';letter.textContent=(s.name||'?').slice(0,2).toUpperCase();tile.append(letter);};
-      tile.append(img);let name=document.createElement('small');name.textContent=s.name;a.append(tile,name);
+      let host='';try{host=new URL(s.url).hostname.replace(/^www\\./,'');}catch(e){}
+      // Dark-on-black favicons can be unreadable on some Samsung WebView versions.
+      // Use recognizable offline icons for GitHub and Instagram on every device.
+      if(host==='github.com'){
+        let mark=document.createElement('span');mark.className='gitmark';mark.textContent='GH';tile.append(mark);
+      }else if(host==='instagram.com'){
+        let badge=document.createElement('span');badge.className='instamark';
+        badge.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.4" cy="6.7" r="1" fill="#fff" stroke="none"/></svg>';
+        tile.append(badge);
+      }else{
+        let img=document.createElement('img');img.alt='';img.loading='lazy';img.src=iconFor(s.url);
+        img.onerror=()=>{img.remove();let letter=document.createElement('span');letter.className='initial';letter.textContent=(s.name||'?').slice(0,2).toUpperCase();tile.append(letter);};
+        tile.append(img);
+      }
+let name=document.createElement('small');name.textContent=s.name;a.append(tile,name);
       let timeout,held=false;
       a.addEventListener('touchstart',()=>{held=false;timeout=setTimeout(()=>{held=true;ignoreClick=true;edit(i);},550);},{passive:true});
       ['touchend','touchmove','touchcancel'].forEach(e=>a.addEventListener(e,()=>clearTimeout(timeout),{passive:true}));

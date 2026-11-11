@@ -64,7 +64,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URL;
 
 /**
- * TEK BROWSER 0.6.1 alpha.
+ * TEK BROWSER 0.6.2 alpha.
  *
  * Android WebView prototype (Chromium rendering via the system provider).
  * WebView renderer with experimental multiconnection downloader and local shields.
@@ -87,9 +87,9 @@ public class MainActivity extends Activity {
     private TekShields shields;
     private ToolButton shieldButton;
     private final WeakHashMap<WebView,Bitmap> previews = new WeakHashMap<>();
-    private static final int REQUEST_EXTENSION=1044, REQUEST_IMAGE=1045, REQUEST_VOICE=1046;
+    private static final int REQUEST_IMAGE=1045, REQUEST_VOICE=1046;
     private boolean voiceFromHome=false;
-    private String lastExtensionOffer="";
+    private boolean chromeCollapsed=false, keyboardVisible=false, tabOverviewVisible=false;
     private TekAddressSuggest addressSuggestions;
 
     @Override public void onCreate(Bundle state) {
@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=30){
             root.setOnApplyWindowInsetsListener((view,insets)->{
                 boolean ime=insets.isVisible(WindowInsets.Type.ime());
-                if(bottomBar!=null)bottomBar.setVisibility(ime?View.GONE:View.VISIBLE);
+                keyboardVisible=ime;applyToolbarVisibility();
                 if(Build.VERSION.SDK_INT>=35){
                     int nav=ime?0:insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
                     if(root.getPaddingBottom()!=nav)root.setPadding(0,0,0,nav);
@@ -190,8 +190,7 @@ public class MainActivity extends Activity {
             root.getWindowVisibleDisplayFrame(visible);
             int screen=getResources().getDisplayMetrics().heightPixels;
             boolean ime=(screen-visible.bottom)>dp(145);
-            int target=ime?View.GONE:View.VISIBLE;
-            if(bottomBar.getVisibility()!=target)bottomBar.setVisibility(target);
+            if(keyboardVisible!=ime){keyboardVisible=ime;applyToolbarVisibility();}
         };
         root.getViewTreeObserver().addOnGlobalLayoutListener(keyboardObserver);
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
@@ -311,11 +310,21 @@ public class MainActivity extends Activity {
         String u = w == null ? null : w.getUrl();
         return u == null || u.startsWith(HOME);
     }
+    private void applyToolbarVisibility(){
+        if(browserBar==null||bottomBar==null)return;
+        boolean home=isHome(current());
+        browserBar.setVisibility(home||chromeCollapsed?View.GONE:View.VISIBLE);
+        bottomBar.setVisibility(keyboardVisible||(!home&&chromeCollapsed)?View.GONE:View.VISIBLE);
+    }
+    private void setChromeCollapsed(boolean hide){
+        if(chromeCollapsed==hide)return;
+        chromeCollapsed=hide;applyToolbarVisibility();
+    }
     private void syncChrome() {
         if (browserBar == null || pageHolder == null) return;
         WebView w = current();
         boolean homepage = isHome(w);
-        browserBar.setVisibility(homepage ? View.GONE : View.VISIBLE);
+        applyToolbarVisibility();
         if (progress != null) {
             progress.setVisibility(homepage || w == null || w.getProgress() >= 100 ?
                 View.GONE : View.VISIBLE);
@@ -392,7 +401,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
                 shields.opened(v,u);
-                if (v == current()) syncChrome();
+                if (v == current()){setChromeCollapsed(false);syncChrome();}
             }
             @Override public void onPageFinished(WebView v, String u) {
                 if(u!=null&&u.startsWith(HOME)){
@@ -401,11 +410,17 @@ public class MainActivity extends Activity {
                 }
                 store.visit(v.getTitle(),u);
                 if (v == current()) {
-                    v.postDelayed(()->{if(v==current())offerExtension(u);},550);
                     syncChrome();
-                    v.postDelayed(()->{if(tabs.contains(v)){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},450);
+                    v.postDelayed(()->{if(tabs.contains(v)){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},750);
+                    v.postDelayed(()->{if(tabs.contains(v)&&v==current()){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},2000);
                 }
             }
+        });
+        w.setOnScrollChangeListener((view,x,y,oldX,oldY)->{
+            if(w!=current()||isHome(w)||address.hasFocus()||keyboardVisible||tabOverviewVisible)return;
+            int delta=y-oldY;
+            if(delta>dp(12)&&y>dp(130))setChromeCollapsed(true);
+            else if(delta< -dp(12))setChromeCollapsed(false);
         });
         w.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onJsPrompt(WebView view,String url,String message,
@@ -416,7 +431,7 @@ public class MainActivity extends Activity {
                     if(message.startsWith("tek-voice:")){result.confirm("");startVoiceSearch(true);return true;}
                     if(message.startsWith("tek-ime:")){
                         result.confirm("");
-                        if(bottomBar!=null)bottomBar.setVisibility(message.endsWith("1")?View.GONE:View.VISIBLE);
+                        keyboardVisible=message.endsWith("1");applyToolbarVisibility();
                         return true;
                     }
                     result.confirm("");
@@ -519,7 +534,7 @@ public class MainActivity extends Activity {
         else{
             if(index<activeTab)activeTab--;
             else if(index==activeTab)activeTab=Math.min(activeTab,tabs.size()-1);
-            syncChrome();
+            if(!tabOverviewVisible){setChromeCollapsed(false);syncChrome();}
         }
         saveTabs();
     }
@@ -613,32 +628,6 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"Tradução externa do Google; alguns sites podem impedir a tradução.",Toast.LENGTH_LONG).show();
             }).setNegativeButton(TekLocale.tr(this,"Cancelar"),null).show();
     }
-    private String chromeExtensionId(String pageUrl){
-        if(pageUrl==null)return null;
-        try{
-            Uri u=Uri.parse(pageUrl);
-            String host=u.getHost(),path=u.getPath();
-            if(!"https".equalsIgnoreCase(u.getScheme())||host==null||path==null)return null;
-            if(!("chromewebstore.google.com".equalsIgnoreCase(host)||
-                 "chrome.google.com".equalsIgnoreCase(host)))return null;
-            java.util.regex.Matcher match=java.util.regex.Pattern.compile(
-                "/detail/(?:[^/]+/)?([a-p]{32})(?:/|$)").matcher(path);
-            return match.find()?match.group(1):null;
-        }catch(Exception ignored){return null;}
-    }
-    private void offerExtension(String url){
-        String id=chromeExtensionId(url);
-        if(id==null||id.equals(lastExtensionOffer)||isFinishing())return;
-        lastExtensionOffer=id;
-        new AlertDialog.Builder(this).setTitle(TekLocale.tr(this,"Extensão detectada"))
-            .setMessage("Chrome Web Store • ID: "+id+"\n\nO TEK identificou esta extensão. O motor Android WebView ainda não pode instalar nem executar extensões Chrome. Não clique em instalar esperando que funcione neste navegador.")
-            .setPositiveButton(TekLocale.tr(this,"Verificar compatibilidade"),(d,w)->
-                new AlertDialog.Builder(this).setTitle("TEK Extensions")
-                    .setMessage("Detectada: "+id+"\n\nStatus: incompatível com o motor WebView atual. Para executar extensões como no Kiwi Browser seria necessário um motor Chromium com suporte específico.")
-                    .setPositiveButton("OK",null).show())
-            .setNeutralButton("Salvar nos favoritos",(d,w)->saveCurrentBookmark())
-            .setNegativeButton(TekLocale.tr(this,"Fechar"),null).show();
-    }
     private void showMenu(View anchor) {
         new TekSheet(this,purple)
             .section(TekLocale.tr(this,"NAVEGAÇÃO"))
@@ -658,7 +647,6 @@ public class MainActivity extends Activity {
             .item("image",TekLocale.tr(this,"Pesquisar por imagem"),"Galeria ou imagens de páginas",this::chooseImage)
             .section(TekLocale.tr(this,"PROTEÇÃO E AJUSTES"))
             .item("shield",TekLocale.tr(this,"TEK Shields"),shields.enabled()?"Proteção ativa":"Proteção desativada",this::showShields)
-            .item("extensions",TekLocale.tr(this,"TEK Extensions"),"Detectar extensões e analisar arquivos",this::showExtensions)
             .item("connections",TekLocale.tr(this,"Conexões de download"),prefs.getInt("tek_connections",8)+" conexões",this::chooseConnections)
             .item("download","TEK Torrents","Links magnet e arquivos .torrent",()->startActivity(new Intent(this,TorrentActivity.class)))
             .section(TekLocale.tr(this,"PÁGINA"))
@@ -667,7 +655,7 @@ public class MainActivity extends Activity {
             })
             .item("share",TekLocale.tr(this,"Compartilhar página"),"Enviar o endereço atual",this::shareCurrentPage)
             .item("close",TekLocale.tr(this,"Fechar aba atual"),"Encerrar a página selecionada",this::closeTab)
-            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.1 Alpha",this::showAbout)
+            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.2 Alpha",this::showAbout)
             .show("TEK / BROWSER");
     }
     private void shareCurrentPage(){
@@ -678,8 +666,8 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i,"Compartilhar página"));
     }
     private void showAbout(){
-        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.1 Alpha")
-            .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields básico e leitura de manifestos de extensões.\\n\\nMotor: Android System WebView. Extensões Chrome/Firefox são reconhecidas, mas não executadas. O bloqueio de anúncios não é equivalente ao Brave Shields. Versão experimental.")
+        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.2 Alpha")
+            .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields com proteção por site e filtros de domínio.\\n\\nMotor: Android System WebView. O bloqueio de anúncios ainda não equivale ao Brave Shields. Versão experimental.")
             .setPositiveButton("OK",null).show();
     }
     private void showShields(){
@@ -737,26 +725,6 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Cancelar",null).show();
     }
 
-    private void showExtensions(){
-        new TekSheet(this,purple)
-            .section("EXTENSÕES DO CHROME")
-            .item("extensions",TekLocale.tr(this,"Verificar compatibilidade"),"Detectar a extensão aberta na Chrome Web Store",()->{
-                WebView w=current();String id=chromeExtensionId(w==null?null:w.getUrl());
-                if(id!=null){lastExtensionOffer="";offerExtension(w.getUrl());}
-                else Toast.makeText(this,"Abra uma extensão na Chrome Web Store primeiro.",Toast.LENGTH_LONG).show();
-            })
-            .section("INSPEÇÃO DE ARQUIVOS")
-            .item("＋","Escolher arquivo","CRX, XPI, ZIP ou manifest.json",()->{
-                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(i,REQUEST_EXTENSION);
-            })
-            .item("ⓘ","Compatibilidade","Identifica manifesto e permissões, sem instalação",()->
-                new AlertDialog.Builder(this).setTitle("TEK Extensions")
-                    .setMessage("O TEK consegue inspecionar metadados de extensões CRX, XPI e ZIP. O Android WebView não fornece APIs de extensões de desktop, por isso o pacote não é instalado ou executado.")
-                    .setPositiveButton("OK",null).show())
-            .show("TEK Extensions");
-    }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==REQUEST_VOICE){
@@ -781,20 +749,6 @@ public class MainActivity extends Activity {
             try{startActivity(Intent.createChooser(share,"Pesquisar imagem com app compatível"));}
             catch(Exception e){Toast.makeText(this,"Nenhum aplicativo compatível encontrado",Toast.LENGTH_LONG).show();}
             return;
-        }
-        if(request==REQUEST_EXTENSION&&result==RESULT_OK&&data!=null&&data.getData()!=null){
-            Uri source=data.getData();
-            new Thread(()->{
-                String inspection;
-                try{inspection=ExtensionInspector.inspect(this,source);}
-                catch(Exception e){inspection="Não foi possível reconhecer: "+e.getMessage();}
-                final String outcome=inspection;
-                runOnUiThread(()->{
-                    if(!isFinishing())
-                        new AlertDialog.Builder(this).setTitle("TEK Extensions • Análise")
-                        .setMessage(outcome).setPositiveButton("OK",null).show();
-                });
-            }).start();
         }
     }
 
@@ -901,14 +855,17 @@ public class MainActivity extends Activity {
 
     private void showTabManager() {
         cachePreview(current());
+        tabOverviewVisible=true;
         new TekTabs(this,tabs,previews,purple,activeTab,
             index->{
                 cachePreview(current());
-                activeTab=index;syncChrome();saveTabs();
+                activeTab=index;setChromeCollapsed(false);syncChrome();saveTabs();
             },
             index->closeTabAt(index),
             ()->{openTab(HOME);saveTabs();},
-            this::closeAllTabs
+            this::closeAllTabs,
+            ()->{WebView w=current();if(w!=null)w.loadUrl(homeUrl());},
+            ()->{tabOverviewVisible=false;syncChrome();}
         ).show();
     }
 

@@ -74,12 +74,18 @@ public final class DownloadActivity extends Activity {
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(35),-1));back.setOnClickListener(v->finish());
         TextView title=text("Downloads",25,Color.WHITE,true);
         title.setPadding(dp(11),0,0,0);toolbar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView torrents=text("⇩",25,color(),true);
+        torrents.setGravity(Gravity.CENTER);
+        torrents.setContentDescription("TEK Torrents");
+        toolbar.addView(torrents,new LinearLayout.LayoutParams(dp(42),dp(52)));
+        torrents.setOnClickListener(v->startActivity(new Intent(this,TorrentActivity.class)));
         TextView search=text("⌕",34,0xffccccd3,false);
         search.setGravity(Gravity.CENTER);toolbar.addView(search,new LinearLayout.LayoutParams(dp(44),dp(52)));
         search.setOnClickListener(v->showSearch());
         TextView settings=text("⚙",25,0xffccccd3,false);
         settings.setGravity(Gravity.CENTER);toolbar.addView(settings,new LinearLayout.LayoutParams(dp(44),dp(52)));
         settings.setOnClickListener(v->new TekSheet(this,purple)
+            .item("download","TEK Torrents","Magnet, .torrent e downloads P2P",()->startActivity(new Intent(this,TorrentActivity.class)))
             .item("⇄","Conexões por download","Configure no menu principal do navegador",()->finish())
             .item("ⓘ","Informações","TEK Download Engine • experimental",()->new AlertDialog.Builder(this)
                 .setTitle("TEK Downloads").setMessage("Downloads HTTPS em até 32 conexões. A retomada e a velocidade dependem do servidor. Recomenda-se começar com 4 ou 8 conexões no Galaxy M12.")

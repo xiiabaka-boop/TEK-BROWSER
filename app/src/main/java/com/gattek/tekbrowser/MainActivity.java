@@ -64,7 +64,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URL;
 
 /**
- * TEK BROWSER 0.6.3 alpha.
+ * TEK BROWSER 0.6.4 alpha.
  *
  * Android WebView prototype (Chromium rendering via the system provider).
  * WebView renderer with experimental multiconnection downloader and local shields.
@@ -319,11 +319,12 @@ public class MainActivity extends Activity {
         boolean home=isHome(current());
         // INVISIBLE keeps the toolbar slots measured: GONE was resizing the WebView,
         // generating scroll callbacks and a visible flash on some Samsung devices.
-        browserBar.setVisibility(home?View.GONE:chromeCollapsed?View.INVISIBLE:View.VISIBLE);
-        bottomBar.setVisibility(keyboardVisible?View.GONE:
-            (!home&&chromeCollapsed)?View.INVISIBLE:View.VISIBLE);
+        boolean autoHide=prefs.getBoolean("tek_auto_hide",false);
+        browserBar.setVisibility(home||autoHide&&chromeCollapsed?View.GONE:View.VISIBLE);
+        bottomBar.setVisibility(keyboardVisible||autoHide&&!home&&chromeCollapsed?View.GONE:View.VISIBLE);
     }
     private void setChromeCollapsed(boolean hide){
+        if(!prefs.getBoolean("tek_auto_hide",false)&&hide)return;
         if(chromeCollapsed==hide)return;
         long now=android.os.SystemClock.uptimeMillis();
         if(hide&&now-lastChromeChange<650)return;
@@ -705,6 +706,14 @@ public class MainActivity extends Activity {
             .section(TekLocale.tr(this,"PROTEÇÃO E AJUSTES"))
             .item("shield",TekLocale.tr(this,"TEK Shields"),shields.enabled()?"Proteção ativa":"Proteção desativada",this::showShields)
             .item("connections",TekLocale.tr(this,"Conexões de download"),prefs.getInt("tek_connections",8)+" conexões",this::chooseConnections)
+            .item("tabs","Ocultar barras ao rolar",prefs.getBoolean("tek_auto_hide",false)?"Ativado":"Desativado (recomendado)",()->{
+                boolean next=!prefs.getBoolean("tek_auto_hide",false);
+                prefs.edit().putBoolean("tek_auto_hide",next).apply();
+                setChromeCollapsed(false);applyToolbarVisibility();
+                Toast.makeText(this,next?"Barras automáticas ativadas":"Barras fixas ativadas",Toast.LENGTH_SHORT).show();
+            })
+            .item("history","Limpar dados de navegação","Histórico, cookies e cache",this::showClearBrowsingData)
+            .item("shield","Senhas e preenchimento automático","Gerenciador de senhas do Android",this::showPasswordOptions)
             .item("download","TEK Torrents","Links magnet e arquivos .torrent",()->startActivity(new Intent(this,TorrentActivity.class)))
             .section(TekLocale.tr(this,"PÁGINA"))
             .item("forward","Avançar página","Ir à próxima página do histórico",()->{
@@ -712,7 +721,7 @@ public class MainActivity extends Activity {
             })
             .item("share",TekLocale.tr(this,"Compartilhar página"),"Enviar o endereço atual",this::shareCurrentPage)
             .item("close",TekLocale.tr(this,"Fechar aba atual"),"Encerrar a página selecionada",this::closeTab)
-            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.3 Alpha",this::showAbout)
+            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.4 Alpha",this::showAbout)
             .show("TEK / BROWSER");
     }
     private void shareCurrentPage(){
@@ -723,7 +732,7 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i,"Compartilhar página"));
     }
     private void showAbout(){
-        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.3 Alpha")
+        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.4 Alpha")
             .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields com EasyList, EasyPrivacy e proteção por site.\\n\\nMotor: Android System WebView. O bloqueio de anúncios ainda não equivale ao Brave Shields. Versão experimental.")
             .setPositiveButton("OK",null).show();
     }
@@ -873,6 +882,21 @@ public class MainActivity extends Activity {
         LinearLayout results=new LinearLayout(this);results.setOrientation(1);
         scroll.addView(results);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,dp(370)));
+        if(!bookmarks){
+            TextView dateFilter=listText("Filtrar por data: todas");
+            root.addView(dateFilter,new LinearLayout.LayoutParams(-1,dp(44)));
+            dateFilter.setOnClickListener(v->{
+                final java.util.Calendar today=java.util.Calendar.getInstance();
+                new android.app.DatePickerDialog(this,(picker,year,month,day)->{
+                    java.util.Calendar date=java.util.Calendar.getInstance();
+                    date.set(year,month,day,0,0,0);date.set(java.util.Calendar.MILLISECOND,0);
+                    long start=date.getTimeInMillis();
+                    dateFilter.setText("Data: "+day+"/"+(month+1)+"/"+year+"  •  Toque para alterar");
+                    showHistoryForDate(start,start+86400000L);
+                },today.get(java.util.Calendar.YEAR),today.get(java.util.Calendar.MONTH),
+                    today.get(java.util.Calendar.DAY_OF_MONTH)).show();
+            });
+        }
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(bookmarks?"TEK Bookmarks":"TEK History")
             .setView(root)
             .setPositiveButton("Fechar",null)
@@ -917,6 +941,56 @@ public class MainActivity extends Activity {
         });
         populate.run();dialog.show();
     }
+    private void showHistoryForDate(long start,long end){
+        ArrayList<BrowserStore.Item> items=store.historyBetween(start,end);
+        LinearLayout list=new LinearLayout(this);list.setOrientation(1);
+        ScrollView scroll=new ScrollView(this);scroll.addView(list);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Histórico da data")
+            .setView(scroll).setPositiveButton("Fechar",null)
+            .setNeutralButton("Apagar este dia",(d,w)->
+                new AlertDialog.Builder(this).setTitle("Apagar histórico desta data?")
+                    .setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Apagar",(dd,ww)->store.clearHistoryBetween(start,end)).show())
+            .create();
+        if(items.isEmpty())list.addView(listText("Nenhuma visita registrada nesta data."));
+        for(BrowserStore.Item item:items){
+            String when=new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new java.util.Date(item.time));
+            TextView row=listText(when+"  •  "+item.title+"\n"+item.url);
+            list.addView(row,new LinearLayout.LayoutParams(-1,dp(70)));
+            row.setOnClickListener(v->{WebView web=current();if(web!=null)web.loadUrl(item.url);dialog.dismiss();});
+        }
+        dialog.show();
+        dialog.getWindow().setLayout(-1,dp(480));
+    }
+    private void showClearBrowsingData(){
+        final String[] choices={"Histórico de visitas","Cookies e dados de sites","Cache de páginas"};
+        final boolean[] selected={true,true,true};
+        new AlertDialog.Builder(this).setTitle("Limpar dados de navegação")
+            .setMultiChoiceItems(choices,selected,(d,i,checked)->selected[i]=checked)
+            .setNegativeButton("Cancelar",null)
+            .setPositiveButton("Continuar",(d,w)->
+                new AlertDialog.Builder(this).setTitle("Apagar os dados selecionados?")
+                    .setMessage("Essa ação não pode ser desfeita. Favoritos não serão apagados.")
+                    .setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Apagar",(dd,which)->{
+                        if(selected[0])store.clearHistory();
+                        if(selected[1]){
+                            CookieManager.getInstance().removeAllCookies(ok->CookieManager.getInstance().flush());
+                            android.webkit.WebStorage.getInstance().deleteAllData();
+                        }
+                        if(selected[2])for(WebView web:tabs)web.clearCache(true);
+                        Toast.makeText(this,"Limpeza solicitada",Toast.LENGTH_SHORT).show();
+                    }).show()).show();
+    }
+    private void showPasswordOptions(){
+        new AlertDialog.Builder(this).setTitle("Senhas e preenchimento automático")
+            .setMessage("Por segurança, o TEK BROWSER não armazena senhas em texto simples. Use o gerenciador de senhas e o preenchimento automático configurados no Android. O suporte depende do provedor de preenchimento e do WebView instalado.")
+            .setPositiveButton("Configurar no Android",(d,w)->{
+                try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE));}
+                catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
+            }).setNegativeButton("Fechar",null).show();
+    }
+
     private TextView listText(String text) {
         TextView v=new TextView(this);v.setText(text);v.setTextColor(color("#DFDFE3","#E2C9FA"));v.setTextSize(13);
         v.setMaxLines(3);v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(dp(12),dp(7),dp(9),dp(7));

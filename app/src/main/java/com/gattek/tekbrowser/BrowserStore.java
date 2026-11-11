@@ -67,4 +67,17 @@ public final class BrowserStore extends SQLiteOpenHelper {
     public void removeBookmark(long id){getWritableDatabase().delete("bookmarks","id=?",new String[]{String.valueOf(id)});}
     public void removeHistory(long id){getWritableDatabase().delete("history","id=?",new String[]{String.valueOf(id)});}
     public void clearHistory(){getWritableDatabase().delete("history",null,null);}
+    public ArrayList<Item> historyBetween(long start,long end){
+        ArrayList<Item> out=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().query("history",
+            new String[]{"id","title","url","visited"},"visited >= ? AND visited < ?",
+            new String[]{String.valueOf(start),String.valueOf(end)},null,null,"visited DESC","500")){
+            while(c.moveToNext())out.add(new Item(c.getLong(0),c.getString(1),c.getString(2),"",c.getLong(3)));
+        }
+        return out;
+    }
+    public void clearHistoryBetween(long start,long end){
+        getWritableDatabase().delete("history","visited >= ? AND visited < ?",
+            new String[]{String.valueOf(start),String.valueOf(end)});
+    }
 }

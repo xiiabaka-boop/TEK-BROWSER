@@ -53,7 +53,7 @@ public final class TekTabs {
     public static Bitmap snapshot(WebView w){
         if(w==null||w.getWidth()<50||w.getHeight()<50)return null;
         try{
-            Bitmap out=Bitmap.createBitmap(320,230,Bitmap.Config.ARGB_8888);
+            Bitmap out=Bitmap.createBitmap(320,500,Bitmap.Config.ARGB_8888);
             Canvas c=new Canvas(out);c.drawColor(0xff0b0b10);
             c.scale(320f/w.getWidth(),320f/w.getWidth());
             w.draw(c);return out;
@@ -69,7 +69,7 @@ public final class TekTabs {
         int total=tabs.size();
         for(int start=0;start<total;start+=2){
             LinearLayout row=new LinearLayout(a);row.setOrientation(0);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(180));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(290));
             rp.setMargins(0,dp(9),0,dp(3));body.addView(row,rp);
             final boolean single=total-start==1;
             // Half-width spacer on each side centers a single/last odd card.
@@ -92,7 +92,7 @@ public final class TekTabs {
                     if(latest!=null){preview=latest;previews.put(web,latest);}
                 }
                 if(preview!=null){
-                    ImageView shot=new ImageView(a);shot.setScaleType(ImageView.ScaleType.FIT_XY);
+                    ImageView shot=new ImageView(a);shot.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     shot.setImageBitmap(preview);shot.setBackgroundColor(base());
                     image.addView(shot,new FrameLayout.LayoutParams(-1,-1));
                     View shade=new View(a);shade.setBackgroundColor(0x17000000);
@@ -116,7 +116,7 @@ public final class TekTabs {
                 });
                 LinearLayout detail=new LinearLayout(a);detail.setOrientation(1);
                 detail.setPadding(dp(10),dp(8),dp(10),dp(8));
-                card.addView(detail,new LinearLayout.LayoutParams(-1,dp(58)));
+                card.addView(detail,new LinearLayout.LayoutParams(-1,dp(56)));
                 String name=web.getTitle();
                 if(name==null||name.trim().isEmpty())name=TekLocale.tr(a,"Nova aba");
                 TextView title=label(name,13,Color.WHITE,true);title.setSingleLine();
@@ -160,37 +160,16 @@ public final class TekTabs {
         body=new LinearLayout(a);body.setOrientation(1);scroll.addView(body);
         refresh();
         // Fixed button: outside the ScrollView so it stays near bottom above navigation.
-        TextView clear=label(TekLocale.tr(a,"Fechar todas as abas"),13,0xffc0c7d3,false);
-        clear.setGravity(Gravity.CENTER);
-        clear.setBackground(bg(TekTheme.surface(a),0,12));
-        LinearLayout.LayoutParams clearLp=new LinearLayout.LayoutParams(-1,dp(44));
-        clearLp.setMargins(dp(5),dp(8),dp(5),dp(7));
-        root.addView(clear,clearLp);
-        clear.setOnClickListener(v->new android.app.AlertDialog.Builder(a)
-            .setTitle(TekLocale.tr(a,"Fechar todas as abas")+"?")
-            .setNegativeButton(TekLocale.tr(a,"Cancelar"),null)
-            .setPositiveButton(TekLocale.tr(a,"Fechar"),(d,w)->{onCloseAll.run();refresh();})
+        TextView closeAll=label("⋮",26,Color.WHITE,true);
+        closeAll.setGravity(Gravity.CENTER);
+        head.addView(closeAll,new LinearLayout.LayoutParams(dp(40),dp(42)));
+        closeAll.setOnClickListener(v->new android.app.AlertDialog.Builder(a)
+            .setItems(new String[]{TekLocale.tr(a,"Fechar todas as abas")},(d,i)->
+                new android.app.AlertDialog.Builder(a)
+                    .setTitle(TekLocale.tr(a,"Fechar todas as abas")+"?")
+                    .setNegativeButton(TekLocale.tr(a,"Cancelar"),null)
+                    .setPositiveButton(TekLocale.tr(a,"Fechar"),(dd,ww)->{onCloseAll.run();refresh();}).show())
             .show());
-        LinearLayout footer=new LinearLayout(a);footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.setPadding(dp(7),dp(2),dp(7),0);
-        root.addView(footer,new LinearLayout.LayoutParams(-1,dp(58)));
-        String[] icons={"home","tabs","download","close"};
-        String[] names={"Início","Abas","Downloads","Fechar"};
-        for(int i=0;i<icons.length;i++){
-            final int index=i;
-            LinearLayout cell=new LinearLayout(a);cell.setOrientation(1);cell.setGravity(Gravity.CENTER);
-            footer.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
-            TekIcon icon=new TekIcon(a,icons[i],i==1?accent():0xffa6acb5);
-            cell.addView(icon,new LinearLayout.LayoutParams(dp(26),dp(27)));
-            TextView caption=label(TekLocale.tr(a,names[i]),10,i==1?accent():0xffa6acb5,false);
-            caption.setGravity(Gravity.CENTER);cell.addView(caption);
-            cell.setOnClickListener(v->{
-                if(index==1)return;
-                dialog.dismiss();
-                if(index==0)onHome.run();
-                else if(index==2)a.startActivity(new android.content.Intent(a,DownloadActivity.class));
-            });
-        }
         dialog.setContentView(root);dialog.setOnDismissListener(d->onDismiss.run());dialog.show();
         Window w=dialog.getWindow();
         if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);

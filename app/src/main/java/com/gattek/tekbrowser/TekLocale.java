@@ -12,6 +12,8 @@ public final class TekLocale {
     public static final String[] SPEECH={"pt-BR","en-US","es-ES","fr-FR","de-DE","it-IT","ja-JP","zh-CN"};
     private static final Map<String,String[]> WORDS=new HashMap<>();
     static {
+        WORDS.put("aba",new String[]{"tab","pestaña","onglet","Tab","scheda","タブ","标签页"});
+        WORDS.put("abas",new String[]{"tabs","pestañas","onglets","Tabs","schede","タブ","标签页"});
         WORDS.put("Nova aba",new String[]{"New tab","Nueva pestaña","Nouvel onglet","Neuer Tab","Nuova scheda","新しいタブ","新标签页"});
         WORDS.put("Fechar aba",new String[]{"Close tab","Cerrar pestaña","Fermer l'onglet","Tab schließen","Chiudi scheda","タブを閉じる","关闭标签页"});
         WORDS.put("Página inicial",new String[]{"Home page","Página de inicio","Page d'accueil","Startseite","Pagina iniziale","ホームページ","主页"});

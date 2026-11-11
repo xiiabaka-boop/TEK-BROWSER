@@ -1,6 +1,10 @@
 pluginManagement {
     repositories {
         google()
+        maven {
+            url 'https://dl.frostwire.com/maven'
+            content { includeGroup 'com.frostwire' }
+        }
         maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         maven { url 'https://repo1.maven.org/maven2/' }
     }

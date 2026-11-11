@@ -64,7 +64,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URL;
 
 /**
- * TEK BROWSER 0.6.0 alpha.
+ * TEK BROWSER 0.6.1 alpha.
  *
  * Android WebView prototype (Chromium rendering via the system provider).
  * WebView renderer with experimental multiconnection downloader and local shields.
@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
         purple = TekTheme.index(this)==1;
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
+        if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         buildShell();
         restoreTabs();
         if(Build.VERSION.SDK_INT>=33 &&
@@ -171,8 +172,11 @@ public class MainActivity extends Activity {
         // Android 11+ IME visibility: hide browser toolbar whenever the software keyboard is shown.
         if(Build.VERSION.SDK_INT>=30){
             root.setOnApplyWindowInsetsListener((view,insets)->{
-                if(bottomBar!=null){
-                    bottomBar.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.GONE:View.VISIBLE);
+                boolean ime=insets.isVisible(WindowInsets.Type.ime());
+                if(bottomBar!=null)bottomBar.setVisibility(ime?View.GONE:View.VISIBLE);
+                if(Build.VERSION.SDK_INT>=35){
+                    int nav=ime?0:insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                    if(root.getPaddingBottom()!=nav)root.setPadding(0,0,0,nav);
                 }
                 return insets;
             });
@@ -199,29 +203,31 @@ public class MainActivity extends Activity {
 
         // The address bar belongs to web pages, not the start page.
         browserBar = new LinearLayout(this);
-        browserBar.setPadding(dp(14), dp(9), dp(14), dp(8));
+        boolean narrow=getResources().getDisplayMetrics().widthPixels/
+            getResources().getDisplayMetrics().density<400f;
+        browserBar.setPadding(dp(narrow?7:14), dp(9), dp(narrow?7:14), dp(8));
         browserBar.setGravity(Gravity.CENTER_VERTICAL);
         browserBar.setBackgroundColor(TekTheme.base(this));
         TextView tek = tekMark();
-        browserBar.addView(tek, new LinearLayout.LayoutParams(dp(51), dp(44)));
+        browserBar.addView(tek, new LinearLayout.LayoutParams(dp(narrow?37:51), dp(44)));
 
         address = new EditText(this);
         address.setSingleLine(true);
-        address.setTextSize(13.5f);
+        address.setTextSize(narrow?12.5f:13.5f);
         address.setTextColor(Color.WHITE);
         address.setHintTextColor(0xff88888e);
         address.setHint(TekLocale.tr(this,"Pesquisar ou digitar URL"));
         address.setSelectAllOnFocus(true);
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
-        address.setPadding(dp(15), 0, dp(15), 0);
+        address.setPadding(dp(narrow?9:15), 0, dp(narrow?9:15), 0);
         address.setBackground(bg(TekTheme.surface(this), TekTheme.accent(this), 17));
         LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
         addressParams.setMargins(dp(3), 0, dp(7), 0);
         browserBar.addView(address, addressParams);
         TekIcon voiceButton=new TekIcon(this,"mic",accent());
         voiceButton.setContentDescription(TekLocale.tr(this,"Pesquisa por voz"));
-        browserBar.addView(voiceButton,new LinearLayout.LayoutParams(dp(34),dp(40)));
+        browserBar.addView(voiceButton,new LinearLayout.LayoutParams(dp(narrow?31:34),dp(40)));
         voiceButton.setOnClickListener(v->startVoiceSearch(false));
         address.setOnEditorActionListener((v, action, event) -> {
             if (action == EditorInfo.IME_ACTION_GO ||
@@ -233,16 +239,16 @@ public class MainActivity extends Activity {
         });
         addressSuggestions = new TekAddressSuggest(this,address,store,this::search);
         ToolButton refresh = new ToolButton("refresh");
-        browserBar.addView(refresh, new LinearLayout.LayoutParams(dp(40), dp(44)));
+        browserBar.addView(refresh, new LinearLayout.LayoutParams(dp(narrow?34:40), dp(44)));
         refresh.setOnClickListener(v -> {
             WebView w = current();
             if (w != null) w.reload();
         });
         shieldButton = new ToolButton("shield");
-        browserBar.addView(shieldButton, new LinearLayout.LayoutParams(dp(37),dp(44)));
+        browserBar.addView(shieldButton, new LinearLayout.LayoutParams(dp(narrow?33:37),dp(44)));
         shieldButton.setOnClickListener(v -> showShields());
         bookmarkButton = new ToolButton("bookmark");
-        browserBar.addView(bookmarkButton, new LinearLayout.LayoutParams(dp(38), dp(44)));
+        if(!narrow)browserBar.addView(bookmarkButton, new LinearLayout.LayoutParams(dp(38), dp(44)));
         bookmarkButton.setOnClickListener(v -> saveCurrentBookmark());
         root.addView(browserBar, new LinearLayout.LayoutParams(-1, dp(61)));
 
@@ -264,29 +270,23 @@ public class MainActivity extends Activity {
         bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
-        bottomBar.setPadding(dp(11), dp(4), dp(11), dp(4));
+        bottomBar.setPadding(dp(10), dp(3), dp(10), dp(3));
         bottomBar.setBackground(bg(TekTheme.base(this), Color.TRANSPARENT, 0));
 
-        ToolButton back = new ToolButton("back");
-        ToolButton forward = new ToolButton("forward");
+        ToolButton downloads = new ToolButton("download");
         homeButton = new ToolButton("tek");
         tabButton = new ToolButton("tabs");
         ToolButton menu = new ToolButton("menu");
-        addBottom(back);
-        addBottom(forward);
+        addBottom(downloads);
         addBottom(homeButton);
         addBottom(tabButton);
         addBottom(menu);
-        root.addView(bottomBar, new LinearLayout.LayoutParams(-1, dp(60)));
-
-        back.setOnClickListener(v -> {
-            WebView w = current();
-            if (w != null && w.canGoBack()) w.goBack();
-        });
-        forward.setOnClickListener(v -> {
-            WebView w = current();
-            if (w != null && w.canGoForward()) w.goForward();
-        });
+        root.addView(bottomBar, new LinearLayout.LayoutParams(-1, dp(66)));
+        downloads.setContentDescription(TekLocale.tr(this,"Downloads"));
+        homeButton.setContentDescription(TekLocale.tr(this,"Início"));
+        tabButton.setContentDescription(TekLocale.tr(this,"Abas"));
+        menu.setContentDescription("Menu");
+        downloads.setOnClickListener(v->startActivity(new Intent(this,DownloadActivity.class)));
         homeButton.setOnClickListener(v -> {
             WebView w = current();
             if (w != null) w.loadUrl(homeUrl());
@@ -297,7 +297,7 @@ public class MainActivity extends Activity {
     }
 
     private void addBottom(ToolButton b) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(51), 1);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(60), 1);
         bottomBar.addView(b, lp);
     }
     private String homeUrl() {
@@ -357,6 +357,10 @@ public class MainActivity extends Activity {
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 String scheme = req.getUrl().getScheme();
+                if ("magnet".equalsIgnoreCase(scheme)) {
+                    if(req.isForMainFrame())TorrentActivity.openMagnet(MainActivity.this,req.getUrl().toString());
+                    return true;
+                }
                 if ("tek".equalsIgnoreCase(scheme)) {
                     String host=req.getUrl().getHost();
                     if("bookmarks".equalsIgnoreCase(host))showCollection(true);
@@ -443,8 +447,18 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        w.setDownloadListener((downloadUrl, userAgent, disposition, mime, size) ->
-            confirmDownload(downloadUrl, userAgent, disposition, mime));
+        w.setDownloadListener((downloadUrl, userAgent, disposition, mime, size) -> {
+            if(downloadUrl!=null && downloadUrl.startsWith("https://") &&
+                (downloadUrl.toLowerCase(Locale.ROOT).contains(".torrent") ||
+                (mime!=null&&mime.toLowerCase(Locale.ROOT).contains("bittorrent")))){
+                new AlertDialog.Builder(this).setTitle("Arquivo BitTorrent")
+                    .setMessage("Abrir no TEK Torrents para baixar pelo protocolo BitTorrent?")
+                    .setNegativeButton("Cancelar",null)
+                    .setNeutralButton("Baixar .torrent",(d,which)->confirmDownload(downloadUrl,userAgent,disposition,mime))
+                    .setPositiveButton("Abrir Torrent",(d,which)->TorrentActivity.openUrl(this,downloadUrl))
+                    .show();
+            }else confirmDownload(downloadUrl, userAgent, disposition, mime);
+        });
         tabs.add(w);
         activeTab = tabs.size() - 1;
         pageHolder.addView(w, new FrameLayout.LayoutParams(-1, -1));
@@ -646,10 +660,14 @@ public class MainActivity extends Activity {
             .item("shield",TekLocale.tr(this,"TEK Shields"),shields.enabled()?"Proteção ativa":"Proteção desativada",this::showShields)
             .item("extensions",TekLocale.tr(this,"TEK Extensions"),"Detectar extensões e analisar arquivos",this::showExtensions)
             .item("connections",TekLocale.tr(this,"Conexões de download"),prefs.getInt("tek_connections",8)+" conexões",this::chooseConnections)
+            .item("download","TEK Torrents","Links magnet e arquivos .torrent",()->startActivity(new Intent(this,TorrentActivity.class)))
             .section(TekLocale.tr(this,"PÁGINA"))
+            .item("forward","Avançar página","Ir à próxima página do histórico",()->{
+                WebView w=current();if(w!=null&&w.canGoForward())w.goForward();
+            })
             .item("share",TekLocale.tr(this,"Compartilhar página"),"Enviar o endereço atual",this::shareCurrentPage)
             .item("close",TekLocale.tr(this,"Fechar aba atual"),"Encerrar a página selecionada",this::closeTab)
-            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.0 Alpha",this::showAbout)
+            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.1 Alpha",this::showAbout)
             .show("TEK / BROWSER");
     }
     private void shareCurrentPage(){
@@ -660,7 +678,7 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i,"Compartilhar página"));
     }
     private void showAbout(){
-        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.0 Alpha")
+        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.1 Alpha")
             .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields básico e leitura de manifestos de extensões.\\n\\nMotor: Android System WebView. Extensões Chrome/Firefox são reconhecidas, mas não executadas. O bloqueio de anúncios não é equivalente ao Brave Shields. Versão experimental.")
             .setPositiveButton("OK",null).show();
     }
@@ -890,9 +908,7 @@ public class MainActivity extends Activity {
             },
             index->closeTabAt(index),
             ()->{openTab(HOME);saveTabs();},
-            ()->new AlertDialog.Builder(this).setTitle("Fechar todas as abas?")
-                    .setNegativeButton("Cancelar",null)
-                    .setPositiveButton("Fechar",(d,w)->closeAllTabs()).show()
+            this::closeAllTabs
         ).show();
     }
 

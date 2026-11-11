@@ -1,6 +1,19 @@
 # TEK BROWSER — GATTEK
 
-## 0.6.0-alpha (versão experimental)
+## 0.6.1-alpha (versão experimental)
+
+### Novidades da 0.6.1-alpha
+- Barra inferior com 4 áreas de toque grandes: **Downloads, Início (T), Abas, Menu**. As setas foram removidas; voltar pelo Android e avançar pelo menu.
+- Ajuste de barras/áreas de toque em Android 15 ou superior para evitar sobreposição com a navegação do sistema.
+- Gerenciador de abas compacto e rolagem independente, com **Fechar todas as abas** fixo acima do rodapé e contagem localizada.
+- Ícones GitHub e Instagram com alternativas legíveis e sem depender do favicon da página.
+- **TEK Torrents (experimental)**: motor P2P integrado baseado no jlibtorrent; importa links magnet com infohash v1, arquivos `.torrent` escolhidos no dispositivo ou recebidos por HTTPS; indica progresso, velocidade e peers; permite pausar, retomar, remover e exportar arquivos via seletor do Android.
+- O motor torrent necessita de execução em primeiro plano com notificação ativa. Os downloads são guardados inicialmente em diretório próprio do app, não na pasta pública de Downloads; exporte os arquivos ao terminar. A função ainda precisa de validação em dispositivos reais.
+- **Privacidade P2P:** conexões BitTorrent expõem IP a peers/tracker e podem usar dados móveis e bateria; o app exige confirmação antes de iniciar.
+- **Extensões Chrome:** reconhecimento de páginas da Chrome Web Store continua apenas informativo. Android System WebView não executa extensões; esse suporte não está presente na 0.6.1.
+- Biblioteca BitTorrent **jlibtorrent (FrostWire, LLC.)**, licença MIT. Ver `app/src/main/assets/THIRD_PARTY_NOTICES.txt` para atribuição.
+
+## 0.6.0-alpha (funcionalidades anteriores)
 
 Navegador Android gratuito, sem anúncios próprios, criado pela **GATTEK**.
 O código-fonte deste aplicativo é mantido em um repositório privado. Componentes de terceiros, incluindo o Android System WebView, conservam suas respectivas licenças.

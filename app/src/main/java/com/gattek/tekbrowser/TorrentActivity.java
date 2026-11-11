@@ -210,7 +210,11 @@ public final class TorrentActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
-        if(request==PICK)confirmAdd(data.getData().toString());
+        if(request==PICK){
+            try{getContentResolver().takePersistableUriPermission(data.getData(),Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+            catch(SecurityException ignored){}
+            confirmAdd(data.getData().toString());
+        }
         if(request==EXPORT&&exportFile!=null){
             final File file=exportFile;final Uri target=data.getData();
             new Thread(()->{

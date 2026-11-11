@@ -32,7 +32,11 @@ public final class TekIcon extends View {
             case "home":path(c,3,11,12,4,21,11);path(c,6,10,6,20,18,20,18,10);path(c,10,20,10,14,14,14,14,20);break;
             case "plus":path(c,12,4,12,20);path(c,4,12,20,12);break;
             case "tabs":c.drawRoundRect(3,4,19,18,3,3,p);path(c,9,21,21,21,21,9);break;
-            case "private":c.drawArc(4,2,20,21,45,270,false,p);path(c,15,4,18,4);break;
+            case "private":
+                p.setStyle(Paint.Style.FILL);path(c,9,4,16,4,19,12,6,12,9,4);
+                p.setStyle(Paint.Style.STROKE);path(c,3,14,21,14);
+                c.drawCircle(8,18,3,p);c.drawCircle(16,18,3,p);
+                path(c,11,18,13,18);break;
             case "bookmark":path(c,6,3,18,3,18,21,12,16,6,21,6,3);break;
             case "history":c.drawCircle(12,12,9,p);path(c,12,6,12,12,16,14);break;
             case "download":path(c,12,3,12,16,7,11);path(c,12,16,17,11);path(c,4,18,4,21,20,21,20,18);break;

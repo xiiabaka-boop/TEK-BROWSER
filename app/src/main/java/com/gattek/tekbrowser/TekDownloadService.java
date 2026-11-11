@@ -111,7 +111,7 @@ public final class TekDownloadService extends Service {
     }
     @Override public void onCreate(){
         super.onCreate();
-        queue=Executors.newSingleThreadExecutor();
+        queue=Executors.newFixedThreadPool(2); // Allow two downloads simultaneously; no B/s cap.
         for(Task t:list(this)){
             if(t.status.equals("Baixando")||t.status.equals("Na fila"))t.status="Pausado";
             tasks.put(t.id,t);

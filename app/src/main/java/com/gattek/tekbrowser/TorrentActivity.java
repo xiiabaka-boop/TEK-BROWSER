@@ -164,9 +164,10 @@ public final class TorrentActivity extends Activity {
             LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(0);
             card.addView(buttons,new LinearLayout.LayoutParams(-1,dp(43)));
             boolean finished="Concluído".equals(task.status);
-            action(buttons,finished?"Arquivos":task.paused?"Continuar":"Pausar",()->{
+            boolean failed="Falhou".equals(task.status);
+            action(buttons,finished?"Arquivos":failed?"Tentar novamente":task.paused?"Continuar":"Pausar",()->{
                 if(finished)showFiles(task);
-                else TorrentService.control(this,task.id,task.paused?"resume":"pause");
+                else TorrentService.control(this,task.id,failed||task.paused?"resume":"pause");
                 handler.postDelayed(this::draw,500);
             });
             action(buttons,"Remover",()->new AlertDialog.Builder(this).setTitle("Remover torrent?")

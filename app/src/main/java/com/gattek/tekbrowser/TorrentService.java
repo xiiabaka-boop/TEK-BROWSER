@@ -165,7 +165,7 @@ public final class TorrentService extends Service {
         t.source=source;t.created=System.currentTimeMillis();
         String name="Novo Torrent";
         if(magnet){
-            try{String n=Uri.parse(source).getQueryParameter("dn");if(n!=null&&!n.isEmpty())name=n;}catch(Exception ignored){}
+            try{String n=magnetParameter(source,"dn");if(n!=null&&!n.isEmpty())name=n;}catch(Exception ignored){}
         }else if(http){
             String path=Uri.parse(source).getLastPathSegment();if(path!=null)name=path;
         }else name="Arquivo .torrent";
@@ -176,8 +176,7 @@ public final class TorrentService extends Service {
         if(engine==null){t.status="Falhou";t.error="Motor não inicializado";save();return;}
         try{
             if(t.source.startsWith("magnet:?")){
-                Uri u=Uri.parse(t.source);
-                String hash=u.getQueryParameter("xt");
+                String hash=magnetParameter(t.source,"xt");
                 if(hash!=null&&hash.toLowerCase(Locale.ROOT).startsWith("urn:btih:"))
                     t.hash=decodeHash(hash.substring(9));
                 if(t.hash.length()!=40)throw new IllegalArgumentException("Magnet sem infohash v1 compatível");
@@ -197,6 +196,22 @@ public final class TorrentService extends Service {
         }catch(Throwable e){
             t.status="Falhou";t.error=e.getMessage()==null?"Falha ao abrir torrent":e.getMessage();save();
         }
+    }
+    /** Magnet links use opaque URIs on Android, so parse query pairs directly. */
+    private static String magnetParameter(String magnet,String name){
+        if(magnet==null||!magnet.startsWith("magnet:?"))return null;
+        String query=magnet.substring("magnet:?".length());
+        for(String part:query.split("&")){
+            int pos=part.indexOf('=');
+            if(pos<1)continue;
+            try{
+                String key=java.net.URLDecoder.decode(part.substring(0,pos),"UTF-8");
+                String value=java.net.URLDecoder.decode(part.substring(pos+1),"UTF-8");
+                if(name.equals(key)&&(!"xt".equals(name)||
+                    value.toLowerCase(Locale.ROOT).startsWith("urn:btih:")))return value;
+            }catch(Exception ignored){}
+        }
+        return null;
     }
     private static String decodeHash(String hash){
         if(hash.matches("(?i)[0-9a-f]{40}"))return hash.toLowerCase(Locale.ROOT);
@@ -221,7 +236,7 @@ public final class TorrentService extends Service {
             if(!url.startsWith("https://"))throw new IllegalArgumentException("Somente HTTPS");
             HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(12000);
-            c.setRequestProperty("User-Agent","TEK-BROWSER/0.6.1");
+            c.setRequestProperty("User-Agent","TEK-BROWSER/0.6.2");
             try{
                 int status=c.getResponseCode();
                 if(status>=300&&status<400){

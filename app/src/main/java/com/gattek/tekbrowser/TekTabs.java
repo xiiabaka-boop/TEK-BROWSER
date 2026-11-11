@@ -28,16 +28,16 @@ public final class TekTabs {
     private final WeakHashMap<WebView,Bitmap> previews;
     private int selected;
     private final java.util.function.IntConsumer onSelect, onClose;
-    private final Runnable onNew, onCloseAll;
+    private final Runnable onNew, onCloseAll, onHome, onDismiss;
     private Dialog dialog;
     private LinearLayout body;
     private TextView count;
 
     public TekTabs(Activity a,ArrayList<WebView> tabs,WeakHashMap<WebView,Bitmap> previews,
                    boolean purple,int selected,java.util.function.IntConsumer select,
-                   java.util.function.IntConsumer close,Runnable onNew,Runnable onCloseAll){
+                   java.util.function.IntConsumer close,Runnable onNew,Runnable onCloseAll,Runnable onHome,Runnable onDismiss){
         this.a=a;this.tabs=tabs;this.previews=previews;this.selected=selected;
-        this.onSelect=select;this.onClose=close;this.onNew=onNew;this.onCloseAll=onCloseAll;
+        this.onSelect=select;this.onClose=close;this.onNew=onNew;this.onCloseAll=onCloseAll;this.onHome=onHome;this.onDismiss=onDismiss;
     }
     private int dp(float x){return (int)(x*a.getResources().getDisplayMetrics().density+.5f);}
     private int accent(){return TekTheme.accent(a);}
@@ -53,9 +53,9 @@ public final class TekTabs {
     public static Bitmap snapshot(WebView w){
         if(w==null||w.getWidth()<50||w.getHeight()<50)return null;
         try{
-            Bitmap out=Bitmap.createBitmap(260,350,Bitmap.Config.RGB_565);
+            Bitmap out=Bitmap.createBitmap(320,440,Bitmap.Config.ARGB_8888);
             Canvas c=new Canvas(out);c.drawColor(0xff0b0b10);
-            c.scale(260f/w.getWidth(),260f/w.getWidth());
+            c.scale(320f/w.getWidth(),320f/w.getWidth());
             w.draw(c);return out;
         }catch(Exception e){return null;}
     }
@@ -66,28 +66,16 @@ public final class TekTabs {
         int n=tabs.size();
         count.setText(n+" "+(n==1?TekLocale.tr(a,"aba"):TekLocale.tr(a,"abas")));
         // Include the subtle "new tab" tile in the same grid as the real tabs.
-        int total=tabs.size()+1;
+        int total=tabs.size();
         for(int start=0;start<total;start+=2){
             LinearLayout row=new LinearLayout(a);row.setOrientation(0);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(178));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(166));
             rp.setMargins(0,dp(9),0,dp(3));body.addView(row,rp);
             for(int col=0;col<2;col++){
                 int index=start+col;
                 if(index>=total){row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,1));continue;}
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
                 lp.setMargins(col==0?0:dp(6),0,col==0?dp(6):0,0);
-                if(index==tabs.size()){
-                    LinearLayout add=new LinearLayout(a);add.setGravity(Gravity.CENTER);add.setOrientation(1);
-                    add.setBackground(bg(TekTheme.surface(a),0xff454d5e,17));
-                    TekIcon plus=new TekIcon(a,"plus",accent());add.addView(plus,new LinearLayout.LayoutParams(dp(42),dp(42)));
-                    TextView text=label(TekLocale.tr(a,"Nova aba"),13,Color.WHITE,true);
-                    text.setGravity(Gravity.CENTER);text.setPadding(0,dp(9),0,0);
-                    add.addView(text);
-                    row.addView(add,lp);
-                    add.setContentDescription(TekLocale.tr(a,"Nova aba"));
-                    add.setOnClickListener(v->{dialog.dismiss();onNew.run();});
-                    continue;
-                }
                 final WebView web=tabs.get(index);
                 LinearLayout card=new LinearLayout(a);card.setOrientation(1);
                 card.setClipToOutline(true);
@@ -157,9 +145,16 @@ public final class TekTabs {
         count=label("",12,accent(),false);count.setGravity(Gravity.CENTER);
         count.setPadding(dp(13),0,dp(13),0);count.setBackground(bg(TekTheme.surface(a),accent(),24));
         head.addView(count,new LinearLayout.LayoutParams(-2,dp(31)));
+        TextView addTab=label("+",25,Color.WHITE,true);
+        addTab.setGravity(Gravity.CENTER);addTab.setContentDescription(TekLocale.tr(a,"Nova aba"));
+        addTab.setBackground(bg(TekTheme.surface(a),accent(),14));
+        LinearLayout.LayoutParams addLp=new LinearLayout.LayoutParams(dp(42),dp(37));
+        addLp.setMargins(dp(12),0,0,0);head.addView(addTab,addLp);
+        addTab.setOnClickListener(v->{dialog.dismiss();onNew.run();});
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        body=new LinearLayout(a);body.setOrientation(1);scroll.addView(body);
+        LinearLayout scrollContent=new LinearLayout(a);scrollContent.setOrientation(1);scroll.addView(scrollContent);
+        body=new LinearLayout(a);body.setOrientation(1);scrollContent.addView(body);
         refresh();
         // Keep this action visible even when there are many tabs (it must not scroll under the footer).
         TextView clear=label(TekLocale.tr(a,"Fechar todas as abas"),13,0xffc0c7d3,false);
@@ -167,7 +162,7 @@ public final class TekTabs {
         clear.setBackground(bg(TekTheme.surface(a),0,12));
         LinearLayout.LayoutParams clearLp=new LinearLayout.LayoutParams(-1,dp(44));
         clearLp.setMargins(dp(5),dp(8),dp(5),dp(7));
-        root.addView(clear,clearLp);
+        scrollContent.addView(clear,clearLp);
         clear.setOnClickListener(v->new android.app.AlertDialog.Builder(a)
             .setTitle(TekLocale.tr(a,"Fechar todas as abas")+"?")
             .setNegativeButton(TekLocale.tr(a,"Cancelar"),null)
@@ -189,11 +184,11 @@ public final class TekTabs {
             cell.setOnClickListener(v->{
                 if(index==1)return;
                 dialog.dismiss();
-                if(index==0||index==4)onSelect.accept(selected);
+                if(index==0)onHome.run();
                 else if(index==2)a.startActivity(new android.content.Intent(a,DownloadActivity.class));
             });
         }
-        dialog.setContentView(root);dialog.show();
+        dialog.setContentView(root);dialog.setOnDismissListener(d->onDismiss.run());dialog.show();
         Window w=dialog.getWindow();
         if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);
             w.setLayout(-1,-1);w.setStatusBarColor(base());w.setNavigationBarColor(base());

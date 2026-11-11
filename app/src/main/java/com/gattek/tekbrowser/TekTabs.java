@@ -53,7 +53,7 @@ public final class TekTabs {
     public static Bitmap snapshot(WebView w){
         if(w==null||w.getWidth()<50||w.getHeight()<50)return null;
         try{
-            Bitmap out=Bitmap.createBitmap(320,440,Bitmap.Config.ARGB_8888);
+            Bitmap out=Bitmap.createBitmap(320,230,Bitmap.Config.ARGB_8888);
             Canvas c=new Canvas(out);c.drawColor(0xff0b0b10);
             c.scale(320f/w.getWidth(),320f/w.getWidth());
             w.draw(c);return out;
@@ -65,17 +65,20 @@ public final class TekTabs {
         selected=Math.max(0,Math.min(selected,tabs.size()-1));
         int n=tabs.size();
         count.setText(n+" "+(n==1?TekLocale.tr(a,"aba"):TekLocale.tr(a,"abas")));
-        // Include the subtle "new tab" tile in the same grid as the real tabs.
+        // Keep the new-tab action in the header. Cards occupy a balanced grid.
         int total=tabs.size();
         for(int start=0;start<total;start+=2){
             LinearLayout row=new LinearLayout(a);row.setOrientation(0);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(166));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(180));
             rp.setMargins(0,dp(9),0,dp(3));body.addView(row,rp);
-            for(int col=0;col<2;col++){
+            final boolean single=total-start==1;
+            // Half-width spacer on each side centers a single/last odd card.
+            if(single)row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,.5f));
+            for(int col=0;col<(single?1:2);col++){
                 int index=start+col;
-                if(index>=total){row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,1));continue;}
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
-                lp.setMargins(col==0?0:dp(6),0,col==0?dp(6):0,0);
+                if(single)lp.setMargins(dp(6),0,dp(6),0);
+                else lp.setMargins(col==0?0:dp(6),0,col==0?dp(6):0,0);
                 final WebView web=tabs.get(index);
                 LinearLayout card=new LinearLayout(a);card.setOrientation(1);
                 card.setClipToOutline(true);
@@ -89,7 +92,7 @@ public final class TekTabs {
                     if(latest!=null){preview=latest;previews.put(web,latest);}
                 }
                 if(preview!=null){
-                    ImageView shot=new ImageView(a);shot.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    ImageView shot=new ImageView(a);shot.setScaleType(ImageView.ScaleType.FIT_XY);
                     shot.setImageBitmap(preview);shot.setBackgroundColor(base());
                     image.addView(shot,new FrameLayout.LayoutParams(-1,-1));
                     View shade=new View(a);shade.setBackgroundColor(0x17000000);
@@ -125,6 +128,7 @@ public final class TekTabs {
                 sub.setPadding(0,dp(4),0,0);detail.addView(sub);
                 card.setOnClickListener(v->{dialog.dismiss();onSelect.accept(index);});
             }
+            if(single)row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,.5f));
         }
 
     }
@@ -153,16 +157,15 @@ public final class TekTabs {
         addTab.setOnClickListener(v->{dialog.dismiss();onNew.run();});
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout scrollContent=new LinearLayout(a);scrollContent.setOrientation(1);scroll.addView(scrollContent);
-        body=new LinearLayout(a);body.setOrientation(1);scrollContent.addView(body);
+        body=new LinearLayout(a);body.setOrientation(1);scroll.addView(body);
         refresh();
-        // Keep this action visible even when there are many tabs (it must not scroll under the footer).
+        // Fixed button: outside the ScrollView so it stays near bottom above navigation.
         TextView clear=label(TekLocale.tr(a,"Fechar todas as abas"),13,0xffc0c7d3,false);
         clear.setGravity(Gravity.CENTER);
         clear.setBackground(bg(TekTheme.surface(a),0,12));
         LinearLayout.LayoutParams clearLp=new LinearLayout.LayoutParams(-1,dp(44));
         clearLp.setMargins(dp(5),dp(8),dp(5),dp(7));
-        scrollContent.addView(clear,clearLp);
+        root.addView(clear,clearLp);
         clear.setOnClickListener(v->new android.app.AlertDialog.Builder(a)
             .setTitle(TekLocale.tr(a,"Fechar todas as abas")+"?")
             .setNegativeButton(TekLocale.tr(a,"Cancelar"),null)

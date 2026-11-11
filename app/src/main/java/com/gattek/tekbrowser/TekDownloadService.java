@@ -141,6 +141,10 @@ public final class TekDownloadService extends Service {
                     String prior=t.status;
                     t.stop=true;t.status="Cancelado";persist();notifyTask(t,true);
                     if(!"Baixando".equals(prior))staging(t).delete();
+                    boolean busy=false;
+                    for(Task other:tasks.values())
+                        if("Baixando".equals(other.status)||"Na fila".equals(other.status))busy=true;
+                    if(!busy){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
                 }else if(ACTION_REMOVE.equals(action) &&
                         !"Baixando".equals(t.status)&&!"Na fila".equals(t.status)){
                     tasks.remove(t.id);persist();
@@ -199,6 +203,9 @@ public final class TekDownloadService extends Service {
     private void notifyTask(Task t,boolean force){
         NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if(manager==null)return;
+        if("Cancelado".equals(t.status)){
+            manager.cancel(notificationId(t));return;
+        }
         boolean running="Baixando".equals(t.status)||"Na fila".equals(t.status);
         boolean finished="Concluído".equals(t.status);
         int progress=t.length>0?(int)Math.min(100,100.0*t.downloaded/t.length):0;
@@ -306,7 +313,8 @@ public final class TekDownloadService extends Service {
             else{t.status="Falhou";t.error=e.getCause()==null?e.toString():e.getCause().toString();}
         }finally {
             if("Cancelado".equals(t.status))staging(t).delete();
-            persist();notifyTask(t,true);foreground(t.status+": "+t.name);
+            persist();notifyTask(t,true);
+            if(!"Cancelado".equals(t.status))foreground(t.status+": "+t.name);
             boolean pending=false;
             synchronized(tasks){
                 for(Task other:tasks.values()){

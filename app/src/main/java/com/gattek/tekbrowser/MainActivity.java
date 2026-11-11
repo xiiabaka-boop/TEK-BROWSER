@@ -64,7 +64,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URL;
 
 /**
- * TEK BROWSER 0.6.2 alpha.
+ * TEK BROWSER 0.6.3 alpha.
  *
  * Android WebView prototype (Chromium rendering via the system provider).
  * WebView renderer with experimental multiconnection downloader and local shields.
@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_IMAGE=1045, REQUEST_VOICE=1046;
     private boolean voiceFromHome=false;
     private boolean chromeCollapsed=false, keyboardVisible=false, tabOverviewVisible=false;
+    private boolean fingerScrolling=false;
+    private long lastChromeChange=0;
     private TekAddressSuggest addressSuggestions;
 
     @Override public void onCreate(Bundle state) {
@@ -313,12 +315,17 @@ public class MainActivity extends Activity {
     private void applyToolbarVisibility(){
         if(browserBar==null||bottomBar==null)return;
         boolean home=isHome(current());
-        browserBar.setVisibility(home||chromeCollapsed?View.GONE:View.VISIBLE);
-        bottomBar.setVisibility(keyboardVisible||(!home&&chromeCollapsed)?View.GONE:View.VISIBLE);
+        // INVISIBLE keeps the toolbar slots measured: GONE was resizing the WebView,
+        // generating scroll callbacks and a visible flash on some Samsung devices.
+        browserBar.setVisibility(home?View.GONE:chromeCollapsed?View.INVISIBLE:View.VISIBLE);
+        bottomBar.setVisibility(keyboardVisible?View.GONE:
+            (!home&&chromeCollapsed)?View.INVISIBLE:View.VISIBLE);
     }
     private void setChromeCollapsed(boolean hide){
         if(chromeCollapsed==hide)return;
-        chromeCollapsed=hide;applyToolbarVisibility();
+        long now=android.os.SystemClock.uptimeMillis();
+        if(hide&&now-lastChromeChange<650)return;
+        chromeCollapsed=hide;lastChromeChange=now;applyToolbarVisibility();
     }
     private void syncChrome() {
         if (browserBar == null || pageHolder == null) return;
@@ -326,11 +333,16 @@ public class MainActivity extends Activity {
         boolean homepage = isHome(w);
         applyToolbarVisibility();
         if (progress != null) {
+            // Keep this 2dp slot in the layout to avoid resizing the page on load events.
             progress.setVisibility(homepage || w == null || w.getProgress() >= 100 ?
-                View.GONE : View.VISIBLE);
+                View.INVISIBLE : View.VISIBLE);
             if (w != null) progress.setProgress(w.getProgress());
         }
-        if (address != null && !address.hasFocus()) address.setText(homepage ? "" : w.getUrl());
+        if(address!=null&&!address.hasFocus()){
+            String value=homepage||w==null?"":w.getUrl();
+            if(value==null)value="";
+            if(!value.contentEquals(address.getText()))address.setText(value);
+        }
         if (tabButton != null) {
             tabButton.count = Math.max(tabs.size(), 1);
             tabButton.invalidate();
@@ -412,16 +424,25 @@ public class MainActivity extends Activity {
                 shields.cosmetic(v,u);
                 if (v == current()) {
                     syncChrome();
-                    v.postDelayed(()->{if(tabs.contains(v)){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},750);
-                    v.postDelayed(()->{if(tabs.contains(v)&&v==current()){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},2000);
+                    // Previews are captured only on tab switch/overview, not while browsing.
+                    // Repeated WebView.draw() calls could cause a transient redraw on some GPUs.
                 }
             }
         });
+        w.setOnTouchListener((view,event)->{
+            int action=event.getActionMasked();
+            if(action==android.view.MotionEvent.ACTION_DOWN)fingerScrolling=true;
+            else if(action==android.view.MotionEvent.ACTION_UP||
+                    action==android.view.MotionEvent.ACTION_CANCEL)fingerScrolling=false;
+            return false;
+        });
         w.setOnScrollChangeListener((view,x,y,oldX,oldY)->{
-            if(w!=current()||isHome(w)||address.hasFocus()||keyboardVisible||tabOverviewVisible)return;
+            // Ignore layout-induced/programmatic scrolling. React to user drag only.
+            if(!fingerScrolling||w!=current()||isHome(w)||address.hasFocus()||
+                    keyboardVisible||tabOverviewVisible)return;
             int delta=y-oldY;
-            if(delta>dp(12)&&y>dp(130))setChromeCollapsed(true);
-            else if(delta< -dp(12))setChromeCollapsed(false);
+            if(delta>dp(20)&&y>dp(150))setChromeCollapsed(true);
+            else if(delta< -dp(20))setChromeCollapsed(false);
         });
         w.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onJsPrompt(WebView view,String url,String message,
@@ -656,7 +677,7 @@ public class MainActivity extends Activity {
             })
             .item("share",TekLocale.tr(this,"Compartilhar página"),"Enviar o endereço atual",this::shareCurrentPage)
             .item("close",TekLocale.tr(this,"Fechar aba atual"),"Encerrar a página selecionada",this::closeTab)
-            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.2 Alpha",this::showAbout)
+            .item("info",TekLocale.tr(this,"Sobre o TEK BROWSER"),"Versão 0.6.3 Alpha",this::showAbout)
             .show("TEK / BROWSER");
     }
     private void shareCurrentPage(){
@@ -667,7 +688,7 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i,"Compartilhar página"));
     }
     private void showAbout(){
-        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.2 Alpha")
+        new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.3 Alpha")
             .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields com EasyList, EasyPrivacy e proteção por site.\\n\\nMotor: Android System WebView. O bloqueio de anúncios ainda não equivale ao Brave Shields. Versão experimental.")
             .setPositiveButton("OK",null).show();
     }

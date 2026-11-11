@@ -44,7 +44,7 @@ public final class TorrentService extends Service {
     private ScheduledExecutorService worker;
     private SessionManager engine;
     private final ArrayList<Task> tasks=new ArrayList<>();
-    private boolean stopped=false;
+    private volatile boolean stopped=false;
     private final Handler ui=new Handler(Looper.getMainLooper());
 
     public static class Task {
@@ -132,11 +132,12 @@ public final class TorrentService extends Service {
             tasks.addAll(list(this));
             try{
                 engine=new SessionManager();engine.start();
-                for(Task t:tasks)if(!"Concluído".equals(t.status)&&!"Removido".equals(t.status))load(t);
+                for(Task t:tasks)if(!"Concluído".equals(t.status)&&
+                    !"Removido".equals(t.status)&&!"Falhou".equals(t.status)&&!t.paused)load(t);
             }catch(Throwable e){
                 for(Task t:tasks)if(!"Concluído".equals(t.status)){t.status="Falhou";t.error="Motor: "+e.getMessage();}
                 save();
-                notifyForeground("Falha ao iniciar BitTorrent");
+                stopIfIdle();
             }
         });
         worker.scheduleWithFixedDelay(this::tick,3,3,TimeUnit.SECONDS);
@@ -152,7 +153,7 @@ public final class TorrentService extends Service {
                 worker.execute(()->manage(id,cmd));
             }
         }
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
     private void add(String source){
         if(source==null||source.length()>7000)return;
@@ -280,8 +281,26 @@ public final class TorrentService extends Service {
                 if(h!=null&&h.isValid())engine.remove(h);
                 tasks.remove(i);
             }
-            save();return;
+            save();
+            // Remove the foreground notification as soon as the last torrent is paused or removed.
+            stopIfIdle();
+            return;
         }
+    }
+    private void stopIfIdle(){
+        if(stopped)return;
+        for(Task t:tasks){
+            if(!t.paused&&("Baixando".equals(t.status)||
+                    "Preparando".equals(t.status)||"Na fila".equals(t.status)))return;
+        }
+        stopped=true;
+        ui.post(()->{
+            // The task history is retained; only the background service is stopped.
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if(nm!=null)nm.cancel(NOTIFY_ID);
+            stopSelf();
+        });
     }
     private void tick(){
         if(stopped||engine==null)return;
@@ -303,7 +322,8 @@ public final class TorrentService extends Service {
                 }else{t.status="Baixando";active++;}
             }
             save();
-            notifyForeground(active>0?active+" torrent(s) em andamento":"Torrents prontos ou pausados");
+            if(active>0)notifyForeground(active+" torrent(s) em andamento");
+            else stopIfIdle();
         }catch(Throwable ignored){}
     }
     @Override public IBinder onBind(Intent intent){return null;}

@@ -967,6 +967,10 @@ public class MainActivity extends Activity {
             } else if ("forward".equals(type)) {
                 line(canvas,5,12,19,12,13,6);
                 line(canvas,19,12,13,18);
+            } else if ("download".equals(type)) {
+                line(canvas,12,3,12,16,7,11);
+                line(canvas,12,16,17,11);
+                line(canvas,4,18,4,21,20,21,20,18);
             } else if ("tabs".equals(type)) {
                 canvas.drawRoundRect(3.5f,4,20.5f,20,3.4f,3.4f,p);
                 p.setStyle(Paint.Style.FILL);

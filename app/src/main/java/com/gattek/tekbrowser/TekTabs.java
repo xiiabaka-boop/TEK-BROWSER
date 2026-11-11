@@ -63,12 +63,13 @@ public final class TekTabs {
         if(body==null)return;
         body.removeAllViews();
         selected=Math.max(0,Math.min(selected,tabs.size()-1));
-        count.setText(tabs.size()+(tabs.size()==1?" aba":" abas"));
+        int n=tabs.size();
+        count.setText(n+" "+(n==1?TekLocale.tr(a,"aba"):TekLocale.tr(a,"abas")));
         // Include the subtle "new tab" tile in the same grid as the real tabs.
         int total=tabs.size()+1;
         for(int start=0;start<total;start+=2){
             LinearLayout row=new LinearLayout(a);row.setOrientation(0);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(206));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(178));
             rp.setMargins(0,dp(9),0,dp(3));body.addView(row,rp);
             for(int col=0;col<2;col++){
                 int index=start+col;
@@ -137,11 +138,7 @@ public final class TekTabs {
                 card.setOnClickListener(v->{dialog.dismiss();onSelect.accept(index);});
             }
         }
-        TextView clear=label(TekLocale.tr(a,"Fechar todas as abas"),12,0xff929eac,false);
-        clear.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(42));
-        cp.setMargins(0,dp(10),0,0);body.addView(clear,cp);
-        clear.setOnClickListener(v->{dialog.dismiss();onCloseAll.run();});
+
     }
     public void show(){
         dialog=new Dialog(a,android.R.style.Theme_Black_NoTitleBar);
@@ -157,11 +154,23 @@ public final class TekTabs {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=new LinearLayout(a);body.setOrientation(1);scroll.addView(body);
         refresh();
+        // Keep this action visible even when there are many tabs (it must not scroll under the footer).
+        TextView clear=label(TekLocale.tr(a,"Fechar todas as abas"),13,0xffc0c7d3,false);
+        clear.setGravity(Gravity.CENTER);
+        clear.setBackground(bg(TekTheme.surface(a),0,12));
+        LinearLayout.LayoutParams clearLp=new LinearLayout.LayoutParams(-1,dp(44));
+        clearLp.setMargins(dp(5),dp(8),dp(5),dp(7));
+        root.addView(clear,clearLp);
+        clear.setOnClickListener(v->new android.app.AlertDialog.Builder(a)
+            .setTitle(TekLocale.tr(a,"Fechar todas as abas")+"?")
+            .setNegativeButton(TekLocale.tr(a,"Cancelar"),null)
+            .setPositiveButton(TekLocale.tr(a,"Fechar"),(d,w)->{onCloseAll.run();refresh();})
+            .show());
         LinearLayout footer=new LinearLayout(a);footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.setPadding(dp(7),dp(2),dp(7),0);
         root.addView(footer,new LinearLayout.LayoutParams(-1,dp(58)));
-        String[] icons={"home","tabs","settings","download","close"};
-        String[] names={"Início","Abas","TEK","Downloads","Fechar"};
+        String[] icons={"home","tabs","download","close"};
+        String[] names={"Início","Abas","Downloads","Fechar"};
         for(int i=0;i<icons.length;i++){
             final int index=i;
             LinearLayout cell=new LinearLayout(a);cell.setOrientation(1);cell.setGravity(Gravity.CENTER);
@@ -174,7 +183,7 @@ public final class TekTabs {
                 if(index==1)return;
                 dialog.dismiss();
                 if(index==0||index==4)onSelect.accept(selected);
-                else if(index==3)a.startActivity(new android.content.Intent(a,DownloadActivity.class));
+                else if(index==2)a.startActivity(new android.content.Intent(a,DownloadActivity.class));
             });
         }
         dialog.setContentView(root);dialog.show();

@@ -409,6 +409,7 @@ public class MainActivity extends Activity {
                     if(saved!=null) v.evaluateJavascript("window.tekLoadShortcuts("+saved+")",null);
                 }
                 store.visit(v.getTitle(),u);
+                shields.cosmetic(v,u);
                 if (v == current()) {
                     syncChrome();
                     v.postDelayed(()->{if(tabs.contains(v)){Bitmap b=TekTabs.snapshot(v);if(b!=null)previews.put(v,b);}},750);
@@ -667,25 +668,50 @@ public class MainActivity extends Activity {
     }
     private void showAbout(){
         new AlertDialog.Builder(this).setTitle("TEK BROWSER 0.6.2 Alpha")
-            .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields com proteção por site e filtros de domínio.\\n\\nMotor: Android System WebView. O bloqueio de anúncios ainda não equivale ao Brave Shields. Versão experimental.")
+            .setMessage("GATTEK • 6 temas • navegador gratuito e sem anúncios próprios.\\n\\nAbas reais com prévias, menu próprio, downloads com biblioteca em tela cheia, TEK Shields com EasyList, EasyPrivacy e proteção por site.\\n\\nMotor: Android System WebView. O bloqueio de anúncios ainda não equivale ao Brave Shields. Versão experimental.")
             .setPositiveButton("OK",null).show();
     }
     private void showShields(){
         WebView w=current();String host=shields.hostFor(w);
-        String count=shields.count(w)+" requisições bloqueadas nesta página";
+        String level=shields.mode();
+        String levelName="basico".equals(level)?"Básico":"rigoroso".equals(level)?"Rigoroso":"Equilibrado";
         TekSheet sheet=new TekSheet(this,purple);
-        sheet.section("PROTEÇÃO DE NAVEGAÇÃO");
-        sheet.item("⬡","TEK Shields: "+(shields.enabled()?"Ligado":"Desligado"),count,()->{shields.toggle("enabled");showShields();});
-        sheet.item("⊘","Bloquear anúncios: "+(shields.ads()?"Sim":"Não"),"Domínios conhecidos de publicidade",()->{shields.toggle("ads");showShields();});
-        sheet.item("◉","Bloquear rastreadores: "+(shields.trackers()?"Sim":"Não"),"Domínios conhecidos de rastreamento",()->{shields.toggle("trackers");showShields();});
+        sheet.section("PROTEÇÃO");
+        sheet.item("shield","TEK Shields: "+(shields.enabled()?"Ligado":"Desligado"),
+            shields.count(w)+" requisições bloqueadas",()->{shields.toggle("enabled");showShields();});
+        sheet.item("shield","Nível: "+levelName,"Equilibrado é o padrão",()->
+            new AlertDialog.Builder(this).setTitle("Nível de proteção")
+                .setItems(new String[]{"Básico","Equilibrado","Rigoroso"},(d,which)->{
+                    shields.setMode(new String[]{"basico","equilibrado","rigoroso"}[which]);
+                    showShields();
+                }).setNegativeButton("Cancelar",null).show());
+        sheet.item("shield","Bloquear anúncios: "+(shields.ads()?"Sim":"Não"),
+            "Regras de publicidade",()->{shields.toggle("ads");showShields();});
+        sheet.item("shield","Bloquear rastreadores: "+(shields.trackers()?"Sim":"Não"),
+            "Regras de privacidade",()->{shields.toggle("trackers");showShields();});
+        sheet.item("download","Atualizar EasyList e EasyPrivacy",
+            shields.updating()?"Atualizando listas...":shields.rulesLoaded()+" domínios carregados",
+            ()->{shields.refresh();Toast.makeText(this,"Atualização de filtros iniciada",Toast.LENGTH_LONG).show();});
+        sheet.item("plus","Bloquear domínio personalizado","Ex.: ads.exemplo.com",()->{
+            EditText field=new EditText(this);field.setSingleLine(true);field.setHint("ads.exemplo.com");
+            new AlertDialog.Builder(this).setTitle("Bloquear domínio")
+                .setView(field).setNegativeButton("Cancelar",null)
+                .setPositiveButton("Adicionar",(d,x)->Toast.makeText(this,
+                    shields.addCustomDomain(field.getText().toString())?"Domínio adicionado":"Domínio inválido",
+                    Toast.LENGTH_LONG).show()).show();
+        });
+        sheet.item("trash","Limpar domínios personalizados","Apagar regras adicionadas manualmente",()->
+            new AlertDialog.Builder(this).setTitle("Remover suas regras?")
+                .setNegativeButton("Cancelar",null)
+                .setPositiveButton("Limpar",(d,x)->shields.clearCustomDomains()).show());
         if(host!=null&&!host.isEmpty()){
             sheet.section("SITE ATUAL");
-            sheet.item("☑",shields.excepted(host)?"Reativar proteção neste site":"Desativar neste site",
+            sheet.item("shield",shields.excepted(host)?"Reativar proteção neste site":"Desativar neste site",
                 host,()->{shields.setException(host,!shields.excepted(host));showShields();});
         }
-        sheet.item("ⓘ","Como funciona","Bloqueio básico de domínios, não Brave completo",()->
-            new AlertDialog.Builder(this).setTitle("Sobre o TEK Shields")
-                .setMessage("Bloqueia requisições secundárias para uma lista integrada de domínios de anúncios e rastreadores. Sites podem apresentar falhas ou anúncios não bloqueados. Não equivale ao motor de filtros cosméticos e regras de rede do Brave.")
+        sheet.item("info","Sobre o bloqueador","Listas com suporte parcial",()->
+            new AlertDialog.Builder(this).setTitle("TEK Shields")
+                .setMessage("Bloqueia domínios conhecidos com regras compatíveis das listas EasyList e EasyPrivacy e esconde alguns elementos de anúncios. Regras avançadas ainda não são suportadas pelo Android WebView. Não equivale ao Brave Shields.")
                 .setPositiveButton("OK",null).show());
         sheet.show("TEK Shields");
     }

@@ -38,6 +38,7 @@ public class PrivateActivity extends Activity {
     private TextView tabCount;
     private int selected=-1;
     private boolean closing=false;
+    private TekShields shields;
 
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable bg(int color,int border,int radius){
@@ -54,6 +55,7 @@ public class PrivateActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(TekTheme.base(this));
         getWindow().setNavigationBarColor(TekTheme.base(this));
+        shields=new TekShields(this);
         makeUI();
         CookieManager.getInstance().removeAllCookies(ok->{
             CookieManager.getInstance().flush();
@@ -149,11 +151,19 @@ public class PrivateActivity extends Activity {
         s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSafeBrowsingEnabled(true);s.setMediaPlaybackRequiresUserGesture(true);
         w.setWebViewClient(new WebViewClient(){
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
+                return shields.filter(view,req);
+            }
+            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap favicon){
+                shields.opened(view,url);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
                 String scheme=req.getUrl().getScheme();
                 return !("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));
             }
-            @Override public void onPageFinished(WebView v,String url){if(v==current())sync();}
+            @Override public void onPageFinished(WebView v,String url){
+                shields.cosmetic(v,url);if(v==current())sync();
+            }
         });
         w.setWebChromeClient(new WebChromeClient(){});
         w.setDownloadListener((u,agent,disposition,mime,size)->
@@ -192,12 +202,12 @@ public class PrivateActivity extends Activity {
     }
     private void closeTab(){
         WebView w=current();if(w==null)return;
-        tabs.remove(selected);holder.removeView(w);w.stopLoading();w.destroy();
+        tabs.remove(selected);holder.removeView(w);shields.forget(w);w.stopLoading();w.destroy();
         if(tabs.isEmpty())finish();else{selected=Math.min(selected,tabs.size()-1);sync();}
     }
     private void cleanup(){
         if(closing)return;closing=true;
-        for(WebView w:tabs){w.stopLoading();holder.removeView(w);w.clearHistory();w.clearCache(true);w.destroy();}
+        for(WebView w:tabs){shields.forget(w);w.stopLoading();holder.removeView(w);w.clearHistory();w.clearCache(true);w.destroy();}
         tabs.clear();
         CookieManager.getInstance().removeAllCookies(ok->CookieManager.getInstance().flush());
         WebStorage.getInstance().deleteAllData();

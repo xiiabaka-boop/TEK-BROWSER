@@ -144,6 +144,13 @@ public final class TekTabs {
         dialog=new Dialog(a,android.R.style.Theme_Black_NoTitleBar);
         LinearLayout root=new LinearLayout(a);root.setOrientation(1);root.setBackgroundColor(base());
         root.setPadding(dp(16),dp(12),dp(16),dp(8));
+        if(android.os.Build.VERSION.SDK_INT>=35){
+            root.setOnApplyWindowInsetsListener((v,insets)->{
+                int nav=insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                root.setPadding(dp(16),dp(12),dp(16),Math.max(dp(8),nav));
+                return insets;
+            });
+        }
         LinearLayout head=new LinearLayout(a);head.setGravity(Gravity.CENTER_VERTICAL);root.addView(head);
         TextView title=label(TekLocale.tr(a,"Abas"),25,Color.WHITE,true);
         head.addView(title,new LinearLayout.LayoutParams(0,dp(50),1));

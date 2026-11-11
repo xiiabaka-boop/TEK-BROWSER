@@ -11,6 +11,8 @@
         android:roundIcon="@drawable/tek_icon"
         android:theme="@style/Theme.TekBrowser"
         android:usesCleartextTraffic="false">
+        <service android:name=".TorrentService" android:exported="false" android:foregroundServiceType="dataSync"/>
+        <activity android:name=".TorrentActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <service android:name=".TekDownloadService" android:exported="false" android:foregroundServiceType="dataSync"/>
         <activity android:name=".DownloadActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".PrivateActivity" android:exported="false" android:process=":tek_private" android:windowSoftInputMode="adjustResize"/>

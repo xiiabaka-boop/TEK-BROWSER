@@ -929,7 +929,7 @@ public class MainActivity extends Activity {
                 TextView empty=listText("Nenhum item encontrado");results.addView(empty);return;
             }
             String lastDay="";
-            java.text.SimpleDateFormat dayFormat=new java.text.SimpleDateFormat("dd/MM/yyyy",Locale.getDefault());
+            java.text.SimpleDateFormat dayFormat=new java.text.SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy",new Locale("pt","BR"));
             for(int idx=0;idx<max;idx++){
                 BrowserStore.Item item=items.get(idx);
                 if(!bookmarks){
@@ -943,7 +943,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 String title=(bookmarks&&!item.folder.isEmpty()?"📁 "+item.folder+"  •  ":"")+item.title;
-                TextView row=listText(title+"\\n"+item.url);
+                TextView row=listText((bookmarks?"":new java.text.SimpleDateFormat("HH:mm",new Locale("pt","BR")).format(new java.util.Date(item.time))+"  •  ")+title+"\\n"+item.url);
                 results.addView(row,new LinearLayout.LayoutParams(-1,dp(68)));
                 row.setOnClickListener(v->{
                     WebView w=current();if(w!=null)w.loadUrl(item.url);

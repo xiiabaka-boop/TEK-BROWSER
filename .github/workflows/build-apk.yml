@@ -33,6 +33,14 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - name: Build Debug APK
         run: gradle --no-daemon --max-workers=2 --stacktrace assembleDebug
+      - name: Verify normal APK
+        run: |
+          set -euo pipefail
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk > /tmp/tek-normal.txt
+          grep -F "name='com.gattek.tekbrowser'" /tmp/tek-normal.txt
+          grep -F "versionName='0.6.5-alpha'" /tmp/tek-normal.txt
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -47,6 +55,14 @@ jobs:
           sed -i 's/TEK BROWSER</TEK BROWSER TESTE 5</' app/src/main/res/values/strings.xml
           grep "applicationId 'com.gattek.tekbrowser.preview5'" app/build.gradle
           gradle --no-daemon --max-workers=2 assembleDebug
+      - name: Verify TESTE APK
+        run: |
+          set -euo pipefail
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk > /tmp/tek-preview.txt
+          grep -F "name='com.gattek.tekbrowser.preview5'" /tmp/tek-preview.txt
+          grep -F "versionName='0.6.5-alpha-preview'" /tmp/tek-preview.txt
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Upload preview APK artifact
         uses: actions/upload-artifact@v4
         with:

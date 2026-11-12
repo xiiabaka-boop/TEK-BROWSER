@@ -53,9 +53,9 @@ public final class TekTabs {
     public static Bitmap snapshot(WebView w){
         if(w==null||w.getWidth()<50||w.getHeight()<50)return null;
         try{
-            Bitmap out=Bitmap.createBitmap(320,500,Bitmap.Config.ARGB_8888);
+            Bitmap out=Bitmap.createBitmap(400,620,Bitmap.Config.ARGB_8888);
             Canvas c=new Canvas(out);c.drawColor(0xff0b0b10);
-            c.scale(320f/w.getWidth(),320f/w.getWidth());
+            c.scale(400f/w.getWidth(),400f/w.getWidth());
             w.draw(c);return out;
         }catch(Exception e){return null;}
     }
@@ -67,13 +67,17 @@ public final class TekTabs {
         count.setText(n+" "+(n==1?TekLocale.tr(a,"aba"):TekLocale.tr(a,"abas")));
         // Keep the new-tab action in the header. Cards occupy a balanced grid.
         int total=tabs.size();
+        float density=a.getResources().getDisplayMetrics().density;
+        int availableDp=(int)(a.getResources().getDisplayMetrics().widthPixels/density)-32;
+        int cardDp=Math.max(130,(availableDp-12)/2);
+        int rowHeight=Math.min(315,Math.max(205,(int)(cardDp*1.40f)));
         for(int start=0;start<total;start+=2){
             LinearLayout row=new LinearLayout(a);row.setOrientation(0);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(290));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(rowHeight));
             rp.setMargins(0,dp(9),0,dp(3));body.addView(row,rp);
             final boolean single=total-start==1;
             // Half-width spacer on each side centers a single/last odd card.
-            if(single)row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,.5f));
+            if(single)row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,total==1?.15f:.5f));
             for(int col=0;col<(single?1:2);col++){
                 int index=start+col;
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
@@ -87,10 +91,8 @@ public final class TekTabs {
                 FrameLayout image=new FrameLayout(a);
                 card.addView(image,new LinearLayout.LayoutParams(-1,0,1));
                 Bitmap preview=previews.get(web);
-                if(index==selected){
-                    Bitmap latest=snapshot(web);
-                    if(latest!=null){preview=latest;previews.put(web,latest);}
-                }
+                // Never snapshot a live WebView while redrawing cards: on some GPUs
+                // WebView.draw() can cause a visible black frame.
                 if(preview!=null){
                     ImageView shot=new ImageView(a);shot.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     shot.setImageBitmap(preview);shot.setBackgroundColor(base());
@@ -126,9 +128,9 @@ public final class TekTabs {
                 TextView sub=label(host==null?"":host,11,0xffa4abb7,false);
                 sub.setSingleLine();sub.setEllipsize(TextUtils.TruncateAt.END);
                 sub.setPadding(0,dp(4),0,0);detail.addView(sub);
-                card.setOnClickListener(v->{dialog.dismiss();onSelect.accept(index);});
+                card.setOnClickListener(v->{onSelect.accept(index);dialog.dismiss();});
             }
-            if(single)row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,.5f));
+            if(single)row.addView(new View(a),new LinearLayout.LayoutParams(0,-1,total==1?.15f:.5f));
         }
 
     }
@@ -154,7 +156,7 @@ public final class TekTabs {
         addTab.setBackground(bg(TekTheme.surface(a),accent(),14));
         LinearLayout.LayoutParams addLp=new LinearLayout.LayoutParams(dp(42),dp(37));
         addLp.setMargins(dp(12),0,0,0);head.addView(addTab,addLp);
-        addTab.setOnClickListener(v->{dialog.dismiss();onNew.run();});
+        addTab.setOnClickListener(v->{onNew.run();dialog.dismiss();});
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=new LinearLayout(a);body.setOrientation(1);scroll.addView(body);

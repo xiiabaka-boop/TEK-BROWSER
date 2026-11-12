@@ -263,7 +263,7 @@ public class MainActivity extends Activity {
         root.addView(progress, new LinearLayout.LayoutParams(-1, dp(2)));
 
         pageHolder = new FrameLayout(this);
-        pageHolder.setBackgroundColor(Color.BLACK);
+        pageHolder.setBackgroundColor(TekTheme.base(this));
         root.addView(pageHolder, new LinearLayout.LayoutParams(-1, 0, 1));
         for (WebView tab : attached) {
             pageHolder.addView(tab, new FrameLayout.LayoutParams(-1, -1));
@@ -355,8 +355,16 @@ public class MainActivity extends Activity {
             bookmarkButton.selected = w != null && store != null && store.isBookmarked(w.getUrl());
             bookmarkButton.invalidate();
         }
-        for (int i = 0; i < tabs.size(); i++)
-            tabs.get(i).setVisibility(i == activeTab ? View.VISIBLE : View.GONE);
+        // Show the chosen WebView first, and keep background tabs measured.
+        // GONE forced costly WebView relayouts during every tab transition.
+        if(w!=null && w.getVisibility()!=View.VISIBLE){
+            w.setVisibility(View.VISIBLE);
+            w.bringToFront();
+        }
+        for(WebView tab:tabs){
+            if(tab!=w && tab.getVisibility()!=View.INVISIBLE)
+                tab.setVisibility(View.INVISIBLE);
+        }
     }
 
     private void openTab(String url) {
@@ -366,7 +374,8 @@ public class MainActivity extends Activity {
             return;
         }
         WebView w = new WebView(this);
-        w.setBackgroundColor(Color.BLACK);
+        w.setBackgroundColor(TekTheme.base(this));
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings = w.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -900,12 +909,9 @@ public class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(bookmarks?"TEK Bookmarks":"TEK History")
             .setView(root)
             .setPositiveButton("Fechar",null)
-            .setNeutralButton(bookmarks?"Adicionar":"Limpar tudo",(d,which)->{
+            .setNeutralButton(bookmarks?"Adicionar":"Apagar por período",(d,which)->{
                 if(bookmarks)bookmarkEditor("","https://","",0);
-                else new AlertDialog.Builder(this).setTitle("Limpar histórico?")
-                    .setMessage("Isso apaga as visitas locais registradas, mas não os dados salvos por sites.")
-                    .setNegativeButton("Cancelar",null)
-                    .setPositiveButton("Apagar",(dd,ww)->store.clearHistory()).show();
+                else showClearHistoryByPeriod();
             }).create();
         Runnable populate=()->{
             results.removeAllViews();
@@ -914,8 +920,20 @@ public class MainActivity extends Activity {
             if(items.isEmpty()){
                 TextView empty=listText("Nenhum item encontrado");results.addView(empty);return;
             }
+            String lastDay="";
+            java.text.SimpleDateFormat dayFormat=new java.text.SimpleDateFormat("dd/MM/yyyy",Locale.getDefault());
             for(int idx=0;idx<max;idx++){
                 BrowserStore.Item item=items.get(idx);
+                if(!bookmarks){
+                    String day=dayFormat.format(new java.util.Date(item.time));
+                    if(!day.equals(lastDay)){
+                        TextView group=listText(day);
+                        group.setTextColor(TekTheme.accent(this));
+                        group.setPadding(dp(12),dp(8),dp(8),dp(2));
+                        results.addView(group,new LinearLayout.LayoutParams(-1,dp(39)));
+                        lastDay=day;
+                    }
+                }
                 String title=(bookmarks&&!item.folder.isEmpty()?"📁 "+item.folder+"  •  ":"")+item.title;
                 TextView row=listText(title+"\\n"+item.url);
                 results.addView(row,new LinearLayout.LayoutParams(-1,dp(68)));
@@ -940,6 +958,23 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable s){}
         });
         populate.run();dialog.show();
+    }
+    private void showClearHistoryByPeriod(){
+        final String[] periods={"Última hora","Últimas 24 horas","Últimos 7 dias",
+            "Últimos 30 dias","Todo o período"};
+        new AlertDialog.Builder(this).setTitle("Apagar histórico por período")
+            .setItems(periods,(dialog,index)->{
+                final long now=System.currentTimeMillis();
+                final long[] durations={3600000L,86400000L,7L*86400000L,30L*86400000L};
+                final long start=index==4?0:Math.max(0,now-durations[index]);
+                new AlertDialog.Builder(this).setTitle("Apagar "+periods[index].toLowerCase(Locale.ROOT)+"?")
+                    .setMessage("Remove somente o histórico local desse período. Favoritos e senhas não serão apagados.")
+                    .setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Apagar",(d,w)->{
+                        store.clearHistoryBetween(start,now+1);
+                        Toast.makeText(this,"Histórico removido",Toast.LENGTH_SHORT).show();
+                    }).show();
+            }).show();
     }
     private void showHistoryForDate(long start,long end){
         ArrayList<BrowserStore.Item> items=store.historyBetween(start,end);

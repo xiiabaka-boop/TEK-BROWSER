@@ -164,6 +164,19 @@ public final class TekDownloadService extends Service {
                 }
             }
         }
+        // Do not leave a foreground notification behind after a control-only action.
+        boolean pending=false;
+        synchronized(tasks){
+            for(Task task:tasks.values()){
+                if("Baixando".equals(task.status)||"Na fila".equals(task.status)){
+                    pending=true;break;
+                }
+            }
+        }
+        if(!pending){
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf(startId);
+        }
         return START_NOT_STICKY;
     }
     private static String sanitize(String raw){

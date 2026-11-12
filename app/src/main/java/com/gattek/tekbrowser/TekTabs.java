@@ -40,8 +40,10 @@ public final class TekTabs {
         this.onSelect=select;this.onClose=close;this.onNew=onNew;this.onCloseAll=onCloseAll;this.onHome=onHome;this.onDismiss=onDismiss;
     }
     private int dp(float x){return (int)(x*a.getResources().getDisplayMetrics().density+.5f);}
-    private int accent(){return TekTheme.accent(a);}
-    private int base(){return TekTheme.base(a);}
+    private boolean privateMode(){return a instanceof PrivateActivity;}
+    private int accent(){return privateMode()?0xffd6d6dc:TekTheme.accent(a);}
+    private int base(){return privateMode()?0xff030304:TekTheme.base(a);}
+    private int surface(){return privateMode()?0xff141416:TekTheme.surface(a);}
     private GradientDrawable bg(int color,int stroke,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));
         if(stroke!=0)d.setStroke(dp(1),stroke);return d;
@@ -86,7 +88,7 @@ public final class TekTabs {
                 final WebView web=tabs.get(index);
                 LinearLayout card=new LinearLayout(a);card.setOrientation(1);
                 card.setClipToOutline(true);
-                card.setBackground(bg(TekTheme.surface(a),index==selected?accent():0xff343943,17));
+                card.setBackground(bg(surface(),index==selected?accent():0xff343943,17));
                 row.addView(card,lp);
                 FrameLayout image=new FrameLayout(a);
                 card.addView(image,new LinearLayout.LayoutParams(-1,0,1));
@@ -99,6 +101,9 @@ public final class TekTabs {
                     image.addView(shot,new FrameLayout.LayoutParams(-1,-1));
                     View shade=new View(a);shade.setBackgroundColor(0x17000000);
                     image.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+                }else if(privateMode()){
+                    TekIcon mark=new TekIcon(a,"private",accent());
+                    image.addView(mark,new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.CENTER));
                 }else{
                     TextView mark=label("T",49,accent(),true);
                     mark.setTypeface(Typeface.create("sans-serif-black",Typeface.BOLD_ITALIC));
@@ -149,11 +154,11 @@ public final class TekTabs {
         TextView title=label(TekLocale.tr(a,"Abas"),25,Color.WHITE,true);
         head.addView(title,new LinearLayout.LayoutParams(0,dp(50),1));
         count=label("",12,accent(),false);count.setGravity(Gravity.CENTER);
-        count.setPadding(dp(13),0,dp(13),0);count.setBackground(bg(TekTheme.surface(a),accent(),24));
+        count.setPadding(dp(13),0,dp(13),0);count.setBackground(bg(surface(),accent(),24));
         head.addView(count,new LinearLayout.LayoutParams(-2,dp(31)));
         TextView addTab=label("+",25,Color.WHITE,true);
         addTab.setGravity(Gravity.CENTER);addTab.setContentDescription(TekLocale.tr(a,"Nova aba"));
-        addTab.setBackground(bg(TekTheme.surface(a),accent(),14));
+        addTab.setBackground(bg(surface(),accent(),14));
         LinearLayout.LayoutParams addLp=new LinearLayout.LayoutParams(dp(42),dp(37));
         addLp.setMargins(dp(12),0,0,0);head.addView(addTab,addLp);
         addTab.setOnClickListener(v->{onNew.run();dialog.dismiss();});

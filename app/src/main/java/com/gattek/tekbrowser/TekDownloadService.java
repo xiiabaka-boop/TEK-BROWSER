@@ -121,10 +121,10 @@ public final class TekDownloadService extends Service {
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(CHANNEL,"TEK Downloads",NotificationManager.IMPORTANCE_LOW));
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        foreground("Gerenciador de downloads");
         if(intent==null)return START_NOT_STICKY;
         String action=intent.getAction();String id=intent.getStringExtra("id");
         if(ACTION_NEW.equals(action)){
+            foreground("Gerenciador de downloads");
             Task t=new Task();t.id=UUID.randomUUID().toString();
             t.url=intent.getStringExtra("url");
             t.name=sanitize(intent.getStringExtra("name"));
@@ -140,11 +140,12 @@ public final class TekDownloadService extends Service {
                 }else if(ACTION_CANCEL.equals(action) && !t.status.equals("Concluído")){
                     String prior=t.status;
                     t.stop=true;t.status="Cancelado";persist();notifyTask(t,true);
+                    ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(notificationId(t));
                     if(!"Baixando".equals(prior))staging(t).delete();
                     boolean busy=false;
                     for(Task other:tasks.values())
                         if("Baixando".equals(other.status)||"Na fila".equals(other.status))busy=true;
-                    if(!busy){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+                    if(!busy){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(1303);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
                 }else if(ACTION_REMOVE.equals(action) &&
                         !"Baixando".equals(t.status)&&!"Na fila".equals(t.status)){
                     tasks.remove(t.id);persist();
@@ -323,7 +324,7 @@ public final class TekDownloadService extends Service {
                     }
                 }
             }
-            if(!pending){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+            if(!pending){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(1303);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
         }
     }
     private void runPart(Task t,File file,int i,int n)throws Exception{

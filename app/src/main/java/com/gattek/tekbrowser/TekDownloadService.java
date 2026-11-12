@@ -51,7 +51,6 @@ public final class TekDownloadService extends Service {
         ACTION_RESUME="tek.resume",ACTION_CANCEL="tek.cancel";
     private final Map<String,Task> tasks=Collections.synchronizedMap(new LinkedHashMap<>());
     private ExecutorService queue;
-    private volatile long lastNotification=0;
 
     public static final class Task {
         public String id,url,name,status,error="",savedUri="",etag="";
@@ -121,10 +120,15 @@ public final class TekDownloadService extends Service {
         if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(CHANNEL,"TEK Downloads",NotificationManager.IMPORTANCE_LOW));
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(intent==null)return START_NOT_STICKY;
+        // Every startForegroundService call (including Resume/Cancel) must promptly
+        // promote this service, or Android may kill it with a timeout exception.
+        foreground("Gerenciador de downloads");
+        if(intent==null){
+            stopForeground(STOP_FOREGROUND_REMOVE);stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         String action=intent.getAction();String id=intent.getStringExtra("id");
         if(ACTION_NEW.equals(action)){
-            foreground("Gerenciador de downloads");
             Task t=new Task();t.id=UUID.randomUUID().toString();
             t.url=intent.getStringExtra("url");
             t.name=sanitize(intent.getStringExtra("name"));
@@ -178,7 +182,6 @@ public final class TekDownloadService extends Service {
         getSharedPreferences(PREF,MODE_PRIVATE).edit().putString("all",a.toString()).apply();
     }
     private void foreground(String status){
-        long now=System.currentTimeMillis();if(now-lastNotification<800)return;lastNotification=now;
         PendingIntent content=PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),
             PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification note=new Notification.Builder(this,CHANNEL)
@@ -248,7 +251,7 @@ public final class TekDownloadService extends Service {
         c.setConnectTimeout(15000);c.setReadTimeout(25000);
         c.setRequestMethod(method);c.setInstanceFollowRedirects(true);
         c.setRequestProperty("Accept-Encoding","identity");
-        c.setRequestProperty("User-Agent","TEK-BROWSER/0.3");
+        c.setRequestProperty("User-Agent","TEK-BROWSER/0.6.5");
         if(t.cookie!=null&&!t.cookie.isEmpty())c.setRequestProperty("Cookie",t.cookie);
         if(range!=null){c.setRequestProperty("Range",range);
             if(t.etag!=null&&!t.etag.isEmpty())c.setRequestProperty("If-Range",t.etag);}

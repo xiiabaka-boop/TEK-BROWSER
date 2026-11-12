@@ -144,6 +144,9 @@ public final class TekShields {
         hostname=hostname.toLowerCase(Locale.ROOT);
         String top=pages.getOrDefault(web,"");
         if(excepted(top))return null;
+        // Never intercept resources served by the page's own origin.
+        // This avoids self-blocking on ad-tech domains and reduces site breakage.
+        if(!top.isEmpty()&&(hostname.equals(top)||top.endsWith("."+hostname)))return null;
         boolean block=(ads()&&has(ADS,hostname))||(trackers()&&has(TRACKERS,hostname));
         if(!block&&!"basico".equals(mode()))
             block=(ads()&&has(downloadedAds,hostname))||(trackers()&&has(downloadedTrackers,hostname))
@@ -234,9 +237,12 @@ public final class TekShields {
                         new LimitedInputStream(stream,MAX_BYTES),StandardCharsets.UTF_8))){
                     String rule;
                     while((rule=rd.readLine())!=null&&out.size()<100000){
-                        // ABP domain rules only; ignore unsupported options and exceptions.
-                        if(!rule.startsWith("||")||!rule.endsWith("^"))continue;
-                        String host=rule.substring(2,rule.length()-1).toLowerCase(Locale.ROOT);
+                        // Supported ABP host rules: ||domain^ and ||domain^$third-party.
+                        // Skip exception, path, and other scoped rules rather than misapply them.
+                        if(!rule.startsWith("||"))continue;
+                        int suffix=rule.endsWith("^")?1:rule.endsWith("^$third-party")?13:0;
+                        if(suffix==0)continue;
+                        String host=rule.substring(2,rule.length()-suffix).toLowerCase(Locale.ROOT);
                         if(validHost(host))out.add(host);
                     }
                 }

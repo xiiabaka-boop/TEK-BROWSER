@@ -437,7 +437,13 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
                 shields.opened(v,u);
+                // Record slow pages too; onPageFinished may never fire if interrupted.
+                store.visit(u,u);
                 if (v == current()){setChromeCollapsed(false);syncChrome();}
+            }
+            @Override public void doUpdateVisitedHistory(WebView v,String u,boolean isReload){
+                // Includes same-document navigation (History API / pushState).
+                if(!isReload)store.visit(v.getTitle(),u);
             }
             @Override public void onPageFinished(WebView v, String u) {
                 if(u!=null&&u.startsWith(HOME)){
@@ -913,10 +919,12 @@ public class MainActivity extends Activity {
                 if(bookmarks)bookmarkEditor("","https://","",0);
                 else showClearHistoryByPeriod();
             }).create();
-        Runnable populate=()->{
+        final int[] visibleCount={100};
+        final Runnable[] populate={null};
+        populate[0]=()->{
             results.removeAllViews();
             ArrayList<BrowserStore.Item> items=bookmarks?store.bookmarks(search.getText().toString()):store.history(search.getText().toString());
-            int max=Math.min(items.size(),100);
+            int max=Math.min(items.size(),visibleCount[0]);
             if(items.isEmpty()){
                 TextView empty=listText("Nenhum item encontrado");results.addView(empty);return;
             }
@@ -951,13 +959,19 @@ public class MainActivity extends Activity {
                             }).show();return true;
                 });
             }
+            if(!bookmarks&&items.size()>max){
+                TextView more=listText("Mostrar mais visitas ("+(items.size()-max)+" restantes)");
+                more.setTextColor(TekTheme.accent(this));
+                more.setOnClickListener(v->{visibleCount[0]+=100;populate[0].run();});
+                results.addView(more,new LinearLayout.LayoutParams(-1,dp(55)));
+            }
         };
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){populate.run();}
+            public void onTextChanged(CharSequence s,int start,int before,int count){visibleCount[0]=100;populate[0].run();}
             public void afterTextChanged(Editable s){}
         });
-        populate.run();dialog.show();
+        populate[0].run();dialog.show();
     }
     private void showClearHistoryByPeriod(){
         final String[] periods={"Última hora","Últimas 24 horas","Últimos 7 dias",

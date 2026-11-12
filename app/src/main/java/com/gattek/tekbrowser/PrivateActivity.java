@@ -58,6 +58,7 @@ public class PrivateActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(TekTheme.base(this));
         getWindow().setNavigationBarColor(TekTheme.base(this));
+        if(android.os.Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         shields=new TekShields(this);
         makeUI();
         CookieManager.getInstance().removeAllCookies(ok->{
@@ -69,11 +70,11 @@ public class PrivateActivity extends Activity {
     private void tool(LinearLayout bar,String kind,String description,Runnable action){
         FrameLayout cell=new FrameLayout(this);
         bar.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
-        TekIcon icon=new TekIcon(this,kind,0xffd3d3d8);
+        TekIcon icon=new TekIcon(this,kind,TekTheme.accent(this));
         cell.addView(icon,new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
         if("tabs".equals(kind)){
-            tabCount=text("1",10,0xff101014,true);tabCount.setGravity(Gravity.CENTER);
-            tabCount.setBackground(bg(0xffd3d3d8,0,9));
+            tabCount=text("1",10,TekTheme.base(this),true);tabCount.setGravity(Gravity.CENTER);
+            tabCount.setBackground(bg(TekTheme.accent(this),0,9));
             FrameLayout.LayoutParams countLp=new FrameLayout.LayoutParams(dp(19),dp(19),Gravity.TOP|Gravity.RIGHT);
             countLp.setMargins(0,dp(8),dp(17),0);cell.addView(tabCount,countLp);
         }
@@ -81,7 +82,7 @@ public class PrivateActivity extends Activity {
         cell.setOnClickListener(v->action.run());
     }
     private void makeUI(){
-        int base=0xff08080b,surface=0xff202026,accent=0xffd2d2d8;
+        int base=TekTheme.base(this),surface=TekTheme.surface(this),accent=TekTheme.accent(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(base);
         setContentView(root);
         topBar=new LinearLayout(this);topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -164,10 +165,13 @@ public class PrivateActivity extends Activity {
     private void addTab(String url){
         if(tabs.size()>=8){Toast.makeText(this,"Limite de 8 abas privadas",Toast.LENGTH_SHORT).show();return;}
         WebView w=new WebView(this);w.setBackgroundColor(TekTheme.base(this));
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
         WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSafeBrowsingEnabled(true);s.setMediaPlaybackRequiresUserGesture(true);
+        s.setSaveFormData(false);
         w.setWebViewClient(new WebViewClient(){
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
                 return shields.filter(view,req);
@@ -208,7 +212,10 @@ public class PrivateActivity extends Activity {
             if(!url.contentEquals(address.getText()))address.setText(url);
         }
         if(tabCount!=null)tabCount.setText(String.valueOf(tabs.size()));
-        for(int i=0;i<tabs.size();i++)tabs.get(i).setVisibility(i==selected?View.VISIBLE:View.GONE);
+        // Keep private tabs measured; do not force WebView surface recreation on switches.
+        if(w.getVisibility()!=View.VISIBLE){w.setVisibility(View.VISIBLE);w.bringToFront();}
+        for(WebView tab:tabs)if(tab!=w&&tab.getVisibility()!=View.INVISIBLE)
+            tab.setVisibility(View.INVISIBLE);
     }
     private void showTabs(){
         WebView w=current();if(w!=null){

@@ -31,6 +31,10 @@ import java.util.ArrayList;
 /** Isolated Android process and separate WebView profile for private browsing. */
 public class PrivateActivity extends Activity {
     private static final int VOICE_REQUEST=2031;
+    private static final String HOME="file:///android_asset/home.html";
+    private static final int PRIVATE_BASE=0xff030304,PRIVATE_SURFACE=0xff141416,PRIVATE_SILVER=0xffd6d6dc;
+    private String privateHomeUrl(){return HOME+"?private=1&theme=black&lang="+TekLocale.code(this)+"&suggest=0";}
+    private boolean isHome(WebView w){return w!=null&&w.getUrl()!=null&&w.getUrl().startsWith(HOME);}
     private static boolean profileConfigured=false;
     private final ArrayList<WebView> tabs=new ArrayList<>();
     private FrameLayout holder;
@@ -56,25 +60,25 @@ public class PrivateActivity extends Activity {
         // This must happen before any WebView / CookieManager is instantiated.
         if(!profileConfigured){WebView.setDataDirectorySuffix("tek_private");profileConfigured=true;}
         super.onCreate(b);
-        getWindow().setStatusBarColor(TekTheme.base(this));
-        getWindow().setNavigationBarColor(TekTheme.base(this));
+        getWindow().setStatusBarColor(PRIVATE_BASE);
+        getWindow().setNavigationBarColor(PRIVATE_BASE);
         if(android.os.Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         shields=new TekShields(this);
         makeUI();
         CookieManager.getInstance().removeAllCookies(ok->{
             CookieManager.getInstance().flush();
             WebStorage.getInstance().deleteAllData();
-            if(!isFinishing()&&!isDestroyed())addTab("https://www.google.com");
+            if(!isFinishing()&&!isDestroyed())addTab(privateHomeUrl());
         });
     }
     private void tool(LinearLayout bar,String kind,String description,Runnable action){
         FrameLayout cell=new FrameLayout(this);
         bar.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
-        TekIcon icon=new TekIcon(this,kind,TekTheme.accent(this));
+        TekIcon icon=new TekIcon(this,kind,PRIVATE_SILVER);
         cell.addView(icon,new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.CENTER));
         if("tabs".equals(kind)){
-            tabCount=text("1",10,TekTheme.base(this),true);tabCount.setGravity(Gravity.CENTER);
-            tabCount.setBackground(bg(TekTheme.accent(this),0,9));
+            tabCount=text("1",10,PRIVATE_BASE,true);tabCount.setGravity(Gravity.CENTER);
+            tabCount.setBackground(bg(PRIVATE_SILVER,0,9));
             FrameLayout.LayoutParams countLp=new FrameLayout.LayoutParams(dp(19),dp(19),Gravity.TOP|Gravity.RIGHT);
             countLp.setMargins(0,dp(8),dp(17),0);cell.addView(tabCount,countLp);
         }
@@ -82,7 +86,7 @@ public class PrivateActivity extends Activity {
         cell.setOnClickListener(v->action.run());
     }
     private void makeUI(){
-        int base=TekTheme.base(this),surface=TekTheme.surface(this),accent=TekTheme.accent(this);
+        int base=PRIVATE_BASE,surface=PRIVATE_SURFACE,accent=PRIVATE_SILVER;
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(base);
         setContentView(root);
         topBar=new LinearLayout(this);topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -112,8 +116,11 @@ public class PrivateActivity extends Activity {
         footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.setBackgroundColor(base);footer.setPadding(dp(8),0,dp(8),0);
         root.addView(footer,new LinearLayout.LayoutParams(-1,dp(65)));
-        tool(footer,"back","Voltar",()->{WebView w=current();if(w!=null&&w.canGoBack())w.goBack();});
-        tool(footer,"private","Início privado",()->{WebView w=current();if(w!=null)w.loadUrl("https://www.google.com");});
+        tool(footer,"download","Downloads privados",()->new AlertDialog.Builder(this)
+            .setTitle("Downloads no modo anônimo")
+            .setMessage("Para evitar misturar downloads com a navegação normal, os downloads privados ainda não estão disponíveis nesta versão.")
+            .setPositiveButton("OK",null).show());
+        tool(footer,"private","Início privado",()->{WebView w=current();if(w!=null)w.loadUrl(privateHomeUrl());});
         tool(footer,"tabs","Abas privadas",this::showTabs);
         tool(footer,"menu","Menu privado",this::showPrivateMenu);
         final View rootView=root;
@@ -127,7 +134,7 @@ public class PrivateActivity extends Activity {
     private void showPrivateMenu(){
         new TekSheet(this,false)
             .section("TEK PRIVATE")
-            .item("plus","Nova aba privada","Sessão isolada",()->addTab("https://www.google.com"))
+            .item("plus","Nova aba privada","Sessão isolada",()->addTab(privateHomeUrl()))
             .item("tabs","Gerenciar abas privadas",tabs.size()+" abertas",this::showTabs)
             .item("back","Voltar", "Página anterior",()->{
                 WebView w=current();if(w!=null&&w.canGoBack())w.goBack();
@@ -145,6 +152,11 @@ public class PrivateActivity extends Activity {
                     .setPositiveButton("OK",null).show())
             .show("TEK PRIVATE");
     }
+    private void showPrivacyInfo(){
+        new AlertDialog.Builder(this).setTitle("Modo anônimo do TEK BROWSER")
+            .setMessage("Os atalhos desta sessão não são salvos. Os cookies e dados de sites usam um perfil separado e são limpos ao fechar a navegação privada. Isso não torna a navegação invisível para os sites ou para a rede.")
+            .setPositiveButton("Entendi",null).show();
+    }
     private void startVoice(){
         try{
             Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -158,13 +170,18 @@ public class PrivateActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==VOICE_REQUEST&&result==RESULT_OK&&data!=null){
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if(words!=null&&!words.isEmpty()){address.setText(words.get(0));address.requestFocus();address.setSelection(address.length());}
+            if(words!=null&&!words.isEmpty()){
+                WebView w=current();String spoken=words.get(0);
+                if(isHome(w))w.evaluateJavascript("window.tekVoiceResult("+org.json.JSONObject.quote(spoken)+")",null);
+                else{address.setText(spoken);address.requestFocus();address.setSelection(address.length());}
+            }
         }
     }
     private WebView current(){return selected>=0&&selected<tabs.size()?tabs.get(selected):null;}
     private void addTab(String url){
         if(tabs.size()>=8){Toast.makeText(this,"Limite de 8 abas privadas",Toast.LENGTH_SHORT).show();return;}
-        WebView w=new WebView(this);w.setBackgroundColor(TekTheme.base(this));
+        WebView w=new WebView(this);w.setBackgroundColor(PRIVATE_BASE);
+        w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
         CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
         WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
@@ -178,16 +195,33 @@ public class PrivateActivity extends Activity {
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap favicon){
                 shields.opened(view,url);
+                if(view==current())sync();
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
                 String scheme=req.getUrl().getScheme();
-                return !("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));
+                if("tek".equalsIgnoreCase(scheme)){
+                    if(isHome(v)&&"privacy".equalsIgnoreCase(req.getUrl().getHost()))showPrivacyInfo();
+                    return true;
+                }
+                return !("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme)
+                    ||("file".equalsIgnoreCase(scheme)&&req.getUrl().toString().startsWith(HOME)));
             }
             @Override public void onPageFinished(WebView v,String url){
                 shields.cosmetic(v,url);if(v==current())sync();
             }
         });
-        w.setWebChromeClient(new WebChromeClient(){});
+        w.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onJsPrompt(WebView view,String url,String message,
+                    String defaultValue,android.webkit.JsPromptResult result){
+                if(url!=null&&url.startsWith(HOME)&&isHome(view)&&message!=null){
+                    if(message.startsWith("tek-voice:")){result.confirm("");startVoice();return true;}
+                    if(message.startsWith("tek-ime:")||message.startsWith("tek-suggest:")){
+                        result.confirm("");return true;
+                    }
+                }
+                return super.onJsPrompt(view,url,message,defaultValue,result);
+            }
+        });
         w.setDownloadListener((u,agent,disposition,mime,size)->
             new AlertDialog.Builder(PrivateActivity.this).setTitle("Download privado")
             .setMessage("Downloads ficam fora da sessão privada. Use o navegador normal para baixar nesta versão.")
@@ -212,6 +246,7 @@ public class PrivateActivity extends Activity {
             if(!url.contentEquals(address.getText()))address.setText(url);
         }
         if(tabCount!=null)tabCount.setText(String.valueOf(tabs.size()));
+        if(topBar!=null)topBar.setVisibility(isHome(w)?View.GONE:View.VISIBLE);
         // Keep private tabs measured; do not force WebView surface recreation on switches.
         if(w.getVisibility()!=View.VISIBLE){w.setVisibility(View.VISIBLE);w.bringToFront();}
         for(WebView tab:tabs)if(tab!=w&&tab.getVisibility()!=View.INVISIBLE)
@@ -225,10 +260,10 @@ public class PrivateActivity extends Activity {
         new TekTabs(this,tabs,previews,false,selected,
             index->{selected=index;sync();},
             index->closeTabAt(index),
-            ()->addTab("https://www.google.com"),
+            ()->addTab(privateHomeUrl()),
             ()->{while(tabs.size()>1)closeTabAt(tabs.size()-1);
                 if(!tabs.isEmpty())closeTabAt(0);},
-            ()->{WebView active=current();if(active!=null)active.loadUrl("https://www.google.com");},
+            ()->{WebView active=current();if(active!=null)active.loadUrl(privateHomeUrl());},
             ()->{privateTabsVisible=false;sync();}
         ).show();
     }

@@ -107,6 +107,20 @@ public final class TorrentService extends Service {
         File dir=new File(getFilesDir(),"tek_torrent_metainfo");if(!dir.exists())dir.mkdirs();
         return new File(dir,id+".torrent");
     }
+    private static String humanBytes(long value){
+        double n=Math.max(0,value);
+        String[] units={"B","KB","MB","GB","TB"};
+        int i=0;while(n>=1024&&i<units.length-1){n/=1024;i++;}
+        return String.format(Locale.forLanguageTag("pt-BR"),"%.1f %s",n,units[i]);
+    }
+    private PendingIntent notificationAction(Task t,String command,int request){
+        Intent intent=new Intent(this,TorrentService.class);
+        intent.setAction(CONTROL);
+        intent.putExtra("id",t.id);
+        intent.putExtra("command",command);
+        return PendingIntent.getService(this,request,intent,
+            PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
     private void notifyForeground(String message){
         Notification.Builder n=Build.VERSION.SDK_INT>=26?
             new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
@@ -114,6 +128,26 @@ public final class TorrentService extends Service {
         PendingIntent pi=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         n.setContentTitle("TEK Torrents").setContentText(message).setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true);
+        Task current=null;int active=0;
+        for(Task task:tasks){
+            if(!task.paused&&"Baixando".equals(task.status)){
+                active++;
+                if(current==null)current=task;
+            }
+        }
+        if(current!=null){
+            int percent=current.total>0?(int)Math.min(100,100.0*current.done/current.total):0;
+            n.setContentTitle(active==1?current.name:"TEK Torrents • "+active+" ativos");
+            n.setContentText(percent+"% • "+humanBytes(current.rate)+"/s • "+
+                humanBytes(current.done)+(current.total>0?" / "+humanBytes(current.total):""));
+            if(current.total>0)n.setProgress(100,percent,false);
+            else n.setProgress(100,0,true);
+            n.addAction(android.R.drawable.ic_media_pause,"Pausar",
+                notificationAction(current,"pause",current.id.hashCode()&0x7fffffff));
+            n.setStyle(new Notification.BigTextStyle().bigText(
+                current.name+"\\n"+percent+"% • "+humanBytes(current.rate)+"/s • "+
+                humanBytes(current.done)+(current.total>0?" / "+humanBytes(current.total):"")));
+        }
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFY_ID,n.build());
     }
     @Override public void onCreate(){
@@ -282,6 +316,21 @@ public final class TorrentService extends Service {
                 tasks.remove(i);
             }
             save();
+            if("pause".equals(command)){
+                Notification.Builder n=Build.VERSION.SDK_INT>=26?
+                    new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+                Intent open=new Intent(this,TorrentActivity.class);
+                PendingIntent pi=PendingIntent.getActivity(this,0,open,
+                    PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+                n.setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle(t.name).setContentText("Download pausado")
+                    .setContentIntent(pi).setOnlyAlertOnce(true)
+                    .addAction(android.R.drawable.ic_media_play,"Retomar",
+                        notificationAction(t,"resume",t.id.hashCode()&0x7fffffff));
+                ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFY_ID+1,n.build());
+            }else{
+                ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(NOTIFY_ID+1);
+            }
             // Remove the foreground notification as soon as the last torrent is paused or removed.
             stopIfIdle();
             return;

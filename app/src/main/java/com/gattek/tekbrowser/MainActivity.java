@@ -369,10 +369,6 @@ public class MainActivity extends Activity {
 
     private void openTab(String url) {
         cachePreview(current());
-        if (tabs.size() >= 8) {
-            Toast.makeText(this, "Limite de 8 abas no modo leve", Toast.LENGTH_SHORT).show();
-            return;
-        }
         WebView w = new WebView(this);
         w.setBackgroundColor(TekTheme.base(this));
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
